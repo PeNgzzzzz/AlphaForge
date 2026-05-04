@@ -270,6 +270,8 @@ class BacktestConfig:
     participation_notional: float | None = None
     min_trade_weight: float | None = None
     max_turnover: float | None = None
+    turnover_budget: float | None = None
+    turnover_budget_frequency: str = "monthly"
     initial_nav: float = 1.0
 
 
@@ -1269,6 +1271,10 @@ def _parse_backtest_config(
             "backtest.rebalance_stagger_column and "
             "backtest.rebalance_stagger_count must be configured together."
         )
+    if "turnover_budget_frequency" in section and "turnover_budget" not in section:
+        raise ConfigError(
+            "backtest.turnover_budget_frequency requires backtest.turnover_budget."
+        )
 
     return BacktestConfig(
         signal_delay=_normalize_positive_int(
@@ -1411,6 +1417,15 @@ def _parse_backtest_config(
         max_turnover=_normalize_optional_non_negative_float(
             section.get("max_turnover"),
             "backtest.max_turnover",
+        ),
+        turnover_budget=_normalize_optional_non_negative_float(
+            section.get("turnover_budget"),
+            "backtest.turnover_budget",
+        ),
+        turnover_budget_frequency=_normalize_choice_string(
+            section.get("turnover_budget_frequency", "monthly"),
+            "backtest.turnover_budget_frequency",
+            choices={"all", "annual", "monthly"},
         ),
         initial_nav=_normalize_positive_float(
             section.get("initial_nav", 1.0),

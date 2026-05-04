@@ -1132,6 +1132,11 @@ def describe_execution_configuration(config: AlphaForgeConfig) -> str:
         lines.append(f"Minimum Trade Weight: {backtest.min_trade_weight}")
     if backtest.max_turnover is not None:
         lines.append(f"Max Turnover Per Rebalance: {backtest.max_turnover}")
+    if backtest.turnover_budget is not None:
+        lines.append(
+            "Turnover Budget: "
+            f"{backtest.turnover_budget} per {backtest.turnover_budget_frequency}"
+        )
     return "\n".join(lines)
 
 
@@ -1166,6 +1171,8 @@ def describe_execution_results(backtest: pd.DataFrame) -> str:
         f"{summary['trade_limit_dates']}/{summary['periods']}",
         "Trade Clip Applied Dates: "
         f"{summary['trade_clip_dates']}/{summary['periods']}",
+        "Turnover Budget Applied Dates: "
+        f"{summary['turnover_budget_dates']}/{summary['periods']}",
         f"Average Target Turnover: {summary['average_target_turnover']:.2f}",
         f"Average Realized Turnover: {summary['average_realized_turnover']:.2f}",
         "Average Gross Target Exposure: "
@@ -1475,6 +1482,15 @@ def _summarize_execution_results(backtest: pd.DataFrame) -> dict[str, Any]:
         ),
         "turnover_limit_dates": int(
             backtest["turnover_limit_applied"].fillna(False).astype(bool).sum()
+        ),
+        "turnover_budget_dates": int(
+            backtest.get(
+                "turnover_budget_applied",
+                pd.Series(False, index=backtest.index),
+            )
+            .fillna(False)
+            .astype(bool)
+            .sum()
         ),
         "short_availability_limit_dates": int(
             backtest.get(

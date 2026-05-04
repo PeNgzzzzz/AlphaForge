@@ -19,6 +19,8 @@ from alphaforge.common.validation import (
 from alphaforge.data import validate_ohlcv
 
 _BORROW_COST_TRADING_DAYS_PER_YEAR = 252.0
+_TURNOVER_LIMIT_TOLERANCE = 1e-12
+_TURNOVER_BUDGET_FREQUENCIES = {"all", "annual", "monthly"}
 
 
 class BacktestError(AlphaForgeError):
@@ -44,6 +46,8 @@ def prepare_daily_backtest_panel(
     participation_notional: float | None = None,
     min_trade_weight: float | None = None,
     max_turnover: float | None = None,
+    turnover_budget: float | None = None,
+    turnover_budget_frequency: str = "monthly",
 ) -> pd.DataFrame:
     """Prepare per-symbol daily backtest fields from target portfolio weights.
 
@@ -65,7 +69,7 @@ def prepare_daily_backtest_panel(
     - ``executed_weight`` on date ``t`` applies the rebalance schedule,
       short availability, tradability, direction-specific execution flags,
       partial rebalance fraction, row-level trade / participation limits, trade
-      clipping, and turnover limit
+      clipping, turnover limit, and optional period turnover budget
     - ``effective_weight`` on date ``t`` is the executed allocation used for return ``t``
     """
     signal_delay = _normalize_positive_int(signal_delay, parameter_name="signal_delay")
@@ -114,6 +118,13 @@ def prepare_daily_backtest_panel(
     max_turnover = _normalize_optional_non_negative_float(
         max_turnover,
         parameter_name="max_turnover",
+    )
+    turnover_budget = _normalize_optional_non_negative_float(
+        turnover_budget,
+        parameter_name="turnover_budget",
+    )
+    turnover_budget_frequency = _normalize_turnover_budget_frequency(
+        turnover_budget_frequency
     )
 
     panel = _prepare_backtest_input(
@@ -233,8 +244,13 @@ def prepare_daily_backtest_panel(
     panel["trade_limit_applied"] = False
     panel["trade_clip_applied"] = False
     panel["turnover_limit_applied"] = False
+    panel["turnover_budget_period"] = ""
+    panel["turnover_budget_remaining_before"] = np.nan
+    panel["turnover_budget_remaining_after"] = np.nan
+    panel["turnover_budget_applied"] = False
 
     previous_effective_by_symbol: dict[str, float] = {}
+    turnover_budget_remaining_by_period: dict[str, float] = {}
     for date in panel["date"].drop_duplicates().sort_values():
         date_mask = panel["date"] == date
         day_symbols = panel.loc[date_mask, "symbol"]
@@ -374,12 +390,46 @@ def prepare_daily_backtest_panel(
             min_trade_weight=min_trade_weight,
             allow_rebalance=is_base_rebalance_date,
         )
-        executed_weight, turnover_limit_applied = _apply_turnover_limit(
+        turnover_limited_weight, turnover_limit_applied = _apply_turnover_limit(
             previous_effective_weight,
             clipped_target_weight,
             max_turnover=max_turnover,
             allow_rebalance=is_base_rebalance_date,
         )
+        turnover_budget_period = ""
+        turnover_budget_remaining_before = np.nan
+        turnover_budget_remaining_after = np.nan
+        executed_weight = turnover_limited_weight
+        turnover_budget_applied = False
+        if turnover_budget is not None:
+            turnover_budget_period = _turnover_budget_period_key(
+                pd.Timestamp(date),
+                frequency=turnover_budget_frequency,
+            )
+            turnover_budget_remaining_before = (
+                turnover_budget_remaining_by_period.setdefault(
+                    turnover_budget_period,
+                    turnover_budget,
+                )
+            )
+            executed_weight, turnover_budget_applied = _apply_turnover_limit(
+                previous_effective_weight,
+                turnover_limited_weight,
+                max_turnover=turnover_budget_remaining_before,
+                allow_rebalance=is_base_rebalance_date,
+            )
+            realized_budget_turnover = float(
+                (executed_weight - previous_effective_weight).abs().sum()
+            )
+            turnover_budget_remaining_after = max(
+                0.0,
+                turnover_budget_remaining_before - realized_budget_turnover,
+            )
+            if turnover_budget_remaining_after <= _TURNOVER_LIMIT_TOLERANCE:
+                turnover_budget_remaining_after = 0.0
+            turnover_budget_remaining_by_period[
+                turnover_budget_period
+            ] = turnover_budget_remaining_after
 
         weight_change = executed_weight - previous_effective_weight
         target_effective_weight_gap = delayed_target_weight - executed_weight
@@ -416,6 +466,14 @@ def prepare_daily_backtest_panel(
         panel.loc[date_mask, "trade_limit_applied"] = trade_limit_applied.to_numpy()
         panel.loc[date_mask, "trade_clip_applied"] = trade_clip_applied.to_numpy()
         panel.loc[date_mask, "turnover_limit_applied"] = turnover_limit_applied
+        panel.loc[date_mask, "turnover_budget_period"] = turnover_budget_period
+        panel.loc[date_mask, "turnover_budget_remaining_before"] = (
+            turnover_budget_remaining_before
+        )
+        panel.loc[date_mask, "turnover_budget_remaining_after"] = (
+            turnover_budget_remaining_after
+        )
+        panel.loc[date_mask, "turnover_budget_applied"] = turnover_budget_applied
 
         previous_effective_by_symbol.update(
             zip(day_symbols.tolist(), executed_weight.astype(float).tolist())
@@ -456,6 +514,8 @@ def run_daily_backtest(
     participation_notional: float | None = None,
     min_trade_weight: float | None = None,
     max_turnover: float | None = None,
+    turnover_budget: float | None = None,
+    turnover_budget_frequency: str = "monthly",
     initial_nav: float = 1.0,
 ) -> pd.DataFrame:
     """Run a conservative daily close-to-close backtest from target weights."""
@@ -488,6 +548,13 @@ def run_daily_backtest(
         max_turnover,
         parameter_name="max_turnover",
     )
+    turnover_budget = _normalize_optional_non_negative_float(
+        turnover_budget,
+        parameter_name="turnover_budget",
+    )
+    turnover_budget_frequency = _normalize_turnover_budget_frequency(
+        turnover_budget_frequency
+    )
     initial_nav = _normalize_positive_float(initial_nav, parameter_name="initial_nav")
 
     panel = prepare_daily_backtest_panel(
@@ -508,6 +575,8 @@ def run_daily_backtest(
         participation_notional=participation_notional,
         min_trade_weight=min_trade_weight,
         max_turnover=max_turnover,
+        turnover_budget=turnover_budget,
+        turnover_budget_frequency=turnover_budget_frequency,
     )
     commission_bps_values = _prepare_cost_bps_values(
         panel,
@@ -596,6 +665,16 @@ def run_daily_backtest(
             trade_limit_applied=("trade_limit_applied", "max"),
             trade_clip_applied=("trade_clip_applied", "max"),
             turnover_limit_applied=("turnover_limit_applied", "max"),
+            turnover_budget_period=("turnover_budget_period", "first"),
+            turnover_budget_remaining_before=(
+                "turnover_budget_remaining_before",
+                "first",
+            ),
+            turnover_budget_remaining_after=(
+                "turnover_budget_remaining_after",
+                "first",
+            ),
+            turnover_budget_applied=("turnover_budget_applied", "max"),
         )
         .reset_index()
     )
@@ -771,6 +850,16 @@ def _normalize_rebalance_frequency(value: str) -> str:
         value,
         parameter_name="rebalance_frequency",
         choices={"daily", "weekly", "monthly"},
+        error_factory=BacktestError,
+    )
+
+
+def _normalize_turnover_budget_frequency(value: str) -> str:
+    """Validate supported turnover budget period choices."""
+    return _common_choice_string(
+        value,
+        parameter_name="turnover_budget_frequency",
+        choices=_TURNOVER_BUDGET_FREQUENCIES,
         error_factory=BacktestError,
     )
 
@@ -1268,6 +1357,15 @@ def _build_active_rebalance_stagger_lookup(
     return active_buckets
 
 
+def _turnover_budget_period_key(date: pd.Timestamp, *, frequency: str) -> str:
+    """Return the state key for a configured turnover budget period."""
+    if frequency == "all":
+        return "all"
+    if frequency == "annual":
+        return str(date.to_period("Y"))
+    return str(date.to_period("M"))
+
+
 def _apply_trade_weight_limit(
     previous_weight: pd.Series,
     delayed_target_weight: pd.Series,
@@ -1324,8 +1422,8 @@ def _apply_turnover_limit(
     desired_turnover = float(desired_trade.abs().sum())
     if (
         max_turnover is None
-        or desired_turnover <= max_turnover
-        or desired_turnover == 0.0
+        or desired_turnover <= _TURNOVER_LIMIT_TOLERANCE
+        or desired_turnover <= max_turnover + _TURNOVER_LIMIT_TOLERANCE
     ):
         return delayed_target_weight.copy(), False
 

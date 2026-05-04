@@ -414,6 +414,8 @@ def test_load_pipeline_config_parses_stage2_execution_settings(tmp_path: Path) -
             "participation_notional": "1000000.0",
             "min_trade_weight": "0.02",
             "max_turnover": "0.5",
+            "turnover_budget": "2.0",
+            "turnover_budget_frequency": '"monthly"',
         },
     )
 
@@ -448,6 +450,8 @@ def test_load_pipeline_config_parses_stage2_execution_settings(tmp_path: Path) -
     assert config.backtest.participation_notional == pytest.approx(1000000.0)
     assert config.backtest.min_trade_weight == pytest.approx(0.02)
     assert config.backtest.max_turnover == pytest.approx(0.5)
+    assert config.backtest.turnover_budget == pytest.approx(2.0)
+    assert config.backtest.turnover_budget_frequency == "monthly"
 
 
 def test_load_pipeline_config_parses_row_level_cost_columns(tmp_path: Path) -> None:
@@ -662,6 +666,58 @@ def test_load_pipeline_config_rejects_nan_optional_float_settings(
         ConfigError,
         match="backtest.max_turnover must be a non-negative float",
     ):
+        load_pipeline_config(config_path)
+
+
+def test_load_pipeline_config_rejects_nan_turnover_budget(
+    tmp_path: Path,
+) -> None:
+    """Turnover budget should reject NaN inputs."""
+    config_path = _write_pipeline_fixture(
+        tmp_path,
+        backtest_overrides={
+            "turnover_budget": "nan",
+        },
+    )
+
+    with pytest.raises(
+        ConfigError,
+        match="backtest.turnover_budget must be a non-negative float",
+    ):
+        load_pipeline_config(config_path)
+
+
+def test_load_pipeline_config_rejects_turnover_budget_frequency_without_budget(
+    tmp_path: Path,
+) -> None:
+    """Budget frequency should not be accepted without an explicit budget."""
+    config_path = _write_pipeline_fixture(
+        tmp_path,
+        backtest_overrides={
+            "turnover_budget_frequency": '"monthly"',
+        },
+    )
+
+    with pytest.raises(
+        ConfigError,
+        match="backtest.turnover_budget_frequency requires backtest.turnover_budget",
+    ):
+        load_pipeline_config(config_path)
+
+
+def test_load_pipeline_config_rejects_invalid_turnover_budget_frequency(
+    tmp_path: Path,
+) -> None:
+    """Turnover budget frequencies should be limited to explicit period choices."""
+    config_path = _write_pipeline_fixture(
+        tmp_path,
+        backtest_overrides={
+            "turnover_budget": "1.0",
+            "turnover_budget_frequency": '"weekly"',
+        },
+    )
+
+    with pytest.raises(ConfigError, match="backtest.turnover_budget_frequency"):
         load_pipeline_config(config_path)
 
 
