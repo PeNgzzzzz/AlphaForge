@@ -1077,6 +1077,10 @@ def describe_execution_configuration(config: AlphaForgeConfig) -> str:
             f"{backtest.rebalance_stagger_column} "
             f"across {backtest.rebalance_stagger_count} buckets"
         )
+    if backtest.partial_rebalance_fraction != 1.0:
+        lines.append(
+            f"Partial Rebalance Fraction: {backtest.partial_rebalance_fraction}"
+        )
     if backtest.transaction_cost_bps is not None:
         lines.append(
             "Transaction Cost Model: "
@@ -1144,6 +1148,8 @@ def describe_execution_results(backtest: pd.DataFrame) -> str:
         f"{summary['base_rebalance_dates']}/{summary['periods']}",
         "Staggered Rebalance Skipped Dates: "
         f"{summary['rebalance_stagger_skipped_dates']}/{summary['periods']}",
+        "Partial Rebalance Applied Dates: "
+        f"{summary['partial_rebalance_applied_dates']}/{summary['periods']}",
         "Turnover Limit Applied Dates: "
         f"{summary['turnover_limit_dates']}/{summary['periods']}",
         "Short Availability Limit Applied Dates: "
@@ -1452,6 +1458,15 @@ def _summarize_execution_results(backtest: pd.DataFrame) -> dict[str, Any]:
         "rebalance_stagger_skipped_dates": int(
             backtest.get(
                 "rebalance_stagger_skipped",
+                pd.Series(False, index=backtest.index),
+            )
+            .fillna(False)
+            .astype(bool)
+            .sum()
+        ),
+        "partial_rebalance_applied_dates": int(
+            backtest.get(
+                "partial_rebalance_applied",
                 pd.Series(False, index=backtest.index),
             )
             .fillna(False)

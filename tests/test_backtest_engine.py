@@ -200,6 +200,56 @@ def test_run_daily_backtest_supports_staggered_rebalancing() -> None:
     assert fifth_day["turnover"] == pytest.approx(1.0)
 
 
+def test_run_daily_backtest_applies_partial_rebalance_fraction() -> None:
+    """Partial rebalancing should move weights partway toward constrained targets."""
+    frame = _panel_with_weights(
+        [
+            ("2024-01-02", "AAPL", 100.0, 0.0),
+            ("2024-01-03", "AAPL", 100.0, 1.0),
+            ("2024-01-04", "AAPL", 100.0, 1.0),
+            ("2024-01-05", "AAPL", 100.0, 1.0),
+        ]
+    )
+
+    panel = prepare_daily_backtest_panel(
+        frame,
+        signal_delay=1,
+        partial_rebalance_fraction=0.5,
+    )
+    results = run_daily_backtest(
+        frame,
+        signal_delay=1,
+        partial_rebalance_fraction=0.5,
+    )
+
+    assert panel["partial_rebalance_target_weight"].tolist() == pytest.approx(
+        [0.0, 0.0, 0.5, 0.75]
+    )
+    assert panel["executed_weight"].tolist() == pytest.approx(
+        [0.0, 0.0, 0.5, 0.75]
+    )
+    assert panel["target_effective_weight_gap"].tolist() == pytest.approx(
+        [0.0, 0.0, 0.5, 0.25]
+    )
+    assert panel["partial_rebalance_applied"].tolist() == [
+        False,
+        False,
+        True,
+        True,
+    ]
+
+    third_day = results.loc[results["date"] == pd.Timestamp("2024-01-04")].iloc[0]
+    fourth_day = results.loc[results["date"] == pd.Timestamp("2024-01-05")].iloc[0]
+    assert third_day["target_turnover"] == pytest.approx(1.0)
+    assert third_day["turnover"] == pytest.approx(0.5)
+    assert third_day["target_effective_weight_gap"] == pytest.approx(0.5)
+    assert bool(third_day["partial_rebalance_applied"])
+    assert fourth_day["target_turnover"] == pytest.approx(0.5)
+    assert fourth_day["turnover"] == pytest.approx(0.25)
+    assert fourth_day["target_effective_weight_gap"] == pytest.approx(0.25)
+    assert bool(fourth_day["partial_rebalance_applied"])
+
+
 def test_run_daily_backtest_splits_commission_and_slippage_costs() -> None:
     """Commission and slippage should be tracked separately and sum into total cost."""
     frame = _panel_with_weights(
@@ -1043,6 +1093,15 @@ def test_backtest_functions_validate_inputs() -> None:
             max_participation_rate=1.10,
             participation_notional=1000.0,
         )
+
+    with pytest.raises(BacktestError, match="partial_rebalance_fraction"):
+        run_daily_backtest(frame, partial_rebalance_fraction=0.0)
+
+    with pytest.raises(BacktestError, match="partial_rebalance_fraction"):
+        run_daily_backtest(frame, partial_rebalance_fraction=1.1)
+
+    with pytest.raises(BacktestError, match="partial_rebalance_fraction"):
+        run_daily_backtest(frame, partial_rebalance_fraction=True)  # type: ignore[arg-type]
 
     with pytest.raises(BacktestError, match="participation_notional"):
         run_daily_backtest(

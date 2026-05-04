@@ -251,6 +251,7 @@ class BacktestConfig:
     rebalance_frequency: str = "daily"
     rebalance_stagger_column: str | None = None
     rebalance_stagger_count: int | None = None
+    partial_rebalance_fraction: float = 1.0
     transaction_cost_bps: float | None = None
     commission_bps: float = 0.0
     slippage_bps: float = 0.0
@@ -1300,6 +1301,10 @@ def _parse_backtest_config(
             if "rebalance_stagger_count" in section
             else None
         ),
+        partial_rebalance_fraction=_normalize_partial_rebalance_fraction(
+            section.get("partial_rebalance_fraction", 1.0),
+            "backtest.partial_rebalance_fraction",
+        ),
         transaction_cost_bps=_normalize_optional_non_negative_float(
             section.get("transaction_cost_bps"),
             "backtest.transaction_cost_bps",
@@ -1826,6 +1831,16 @@ def _normalize_rebalance_stagger_count(value: Any, field_name: str) -> int:
     if count < 2:
         raise ConfigError(f"{field_name} must be at least 2.")
     return count
+
+
+def _normalize_partial_rebalance_fraction(value: Any, field_name: str) -> float:
+    """Validate partial rebalance fractions constrained to (0.0, 1.0]."""
+    if isinstance(value, bool):
+        raise ConfigError(f"{field_name} must be a float in (0.0, 1.0].")
+    fraction = _normalize_positive_float(value, field_name)
+    if fraction > 1.0:
+        raise ConfigError(f"{field_name} must be a float in (0.0, 1.0].")
+    return fraction
 
 
 def _normalize_optional_non_negative_float(value: Any, field_name: str) -> float | None:

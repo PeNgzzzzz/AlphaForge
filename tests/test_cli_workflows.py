@@ -401,6 +401,7 @@ def test_load_pipeline_config_parses_stage2_execution_settings(tmp_path: Path) -
             "rebalance_frequency": '"weekly"',
             "rebalance_stagger_column": '"rebalance_bucket"',
             "rebalance_stagger_count": "4",
+            "partial_rebalance_fraction": "0.5",
             "commission_bps": "2.0",
             "slippage_bps": "3.0",
             "borrow_fee_bps_column": '"borrow_fee_bps"',
@@ -433,6 +434,7 @@ def test_load_pipeline_config_parses_stage2_execution_settings(tmp_path: Path) -
     assert config.backtest.rebalance_frequency == "weekly"
     assert config.backtest.rebalance_stagger_column == "rebalance_bucket"
     assert config.backtest.rebalance_stagger_count == 4
+    assert config.backtest.partial_rebalance_fraction == pytest.approx(0.5)
     assert config.backtest.transaction_cost_bps is None
     assert config.backtest.commission_bps == pytest.approx(2.0)
     assert config.backtest.slippage_bps == pytest.approx(3.0)
@@ -660,6 +662,26 @@ def test_load_pipeline_config_rejects_nan_optional_float_settings(
         ConfigError,
         match="backtest.max_turnover must be a non-negative float",
     ):
+        load_pipeline_config(config_path)
+
+
+@pytest.mark.parametrize(
+    "partial_rebalance_fraction",
+    ["0.0", "1.1", "true"],
+)
+def test_load_pipeline_config_rejects_invalid_partial_rebalance_fraction(
+    tmp_path: Path,
+    partial_rebalance_fraction: str,
+) -> None:
+    """Partial rebalance fractions should fail unless they are in (0, 1]."""
+    config_path = _write_pipeline_fixture(
+        tmp_path,
+        backtest_overrides={
+            "partial_rebalance_fraction": partial_rebalance_fraction,
+        },
+    )
+
+    with pytest.raises(ConfigError, match="backtest.partial_rebalance_fraction"):
         load_pipeline_config(config_path)
 
 

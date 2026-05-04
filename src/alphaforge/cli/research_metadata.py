@@ -200,6 +200,9 @@ def build_config_snapshot(config: AlphaForgeConfig) -> dict[str, Any]:
             "rebalance_frequency": config.backtest.rebalance_frequency,
             "rebalance_stagger_column": config.backtest.rebalance_stagger_column,
             "rebalance_stagger_count": config.backtest.rebalance_stagger_count,
+            "partial_rebalance_fraction": (
+                config.backtest.partial_rebalance_fraction
+            ),
             "transaction_cost_bps": config.backtest.transaction_cost_bps,
             "commission_bps": config.backtest.commission_bps,
             "slippage_bps": config.backtest.slippage_bps,
