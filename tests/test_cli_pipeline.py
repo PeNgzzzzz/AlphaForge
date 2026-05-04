@@ -484,6 +484,45 @@ def test_run_backtest_with_config_applies_turnover_budget() -> None:
     assert bool(third_day["turnover_budget_applied"])
 
 
+def test_run_backtest_with_config_applies_execution_horizon() -> None:
+    """Config-driven backtests should pass execution horizon settings."""
+    base_config = load_pipeline_config("configs/sample_pipeline.toml")
+    assert base_config.backtest is not None
+    config = replace(
+        base_config,
+        backtest=replace(
+            base_config.backtest,
+            rebalance_frequency="weekly",
+            execution_horizon_periods=3,
+        ),
+    )
+    frame = _panel_with_weights(
+        [
+            ("2024-01-02", "AAPL", 100.0, 0.0),
+            ("2024-01-03", "AAPL", 101.0, 1.0),
+            ("2024-01-04", "AAPL", 102.0, 1.0),
+            ("2024-01-05", "AAPL", 103.0, 1.0),
+            ("2024-01-08", "AAPL", 104.0, 1.0),
+            ("2024-01-09", "AAPL", 105.0, 1.0),
+            ("2024-01-10", "AAPL", 106.0, 1.0),
+        ]
+    )
+
+    backtest = run_backtest_with_config(frame, config=config)
+
+    horizon_days = backtest.loc[
+        backtest["date"].isin(
+            pd.to_datetime(["2024-01-08", "2024-01-09", "2024-01-10"])
+        )
+    ]
+    assert horizon_days["turnover"].tolist() == pytest.approx([1 / 3, 1 / 3, 1 / 3])
+    assert horizon_days["execution_horizon_applied"].tolist() == [
+        True,
+        True,
+        False,
+    ]
+
+
 def test_signal_parameters_from_config_keeps_only_explicit_factor_parameters() -> None:
     """Signal metadata should receive only configured factor parameters."""
     config = load_pipeline_config("configs/trend_example.toml")

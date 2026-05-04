@@ -633,6 +633,81 @@ def test_run_daily_backtest_applies_monthly_turnover_budget() -> None:
     assert bool(february_trade["turnover_budget_applied"])
 
 
+def test_run_daily_backtest_spreads_trades_across_execution_horizon() -> None:
+    """Execution horizons should carry a rebalance target across later dates."""
+    frame = _panel_with_weights(
+        [
+            ("2024-01-02", "AAPL", 100.0, 0.0),
+            ("2024-01-03", "AAPL", 101.0, 1.0),
+            ("2024-01-04", "AAPL", 102.0, 1.0),
+            ("2024-01-05", "AAPL", 103.0, 1.0),
+            ("2024-01-08", "AAPL", 104.0, 1.0),
+            ("2024-01-09", "AAPL", 105.0, 1.0),
+            ("2024-01-10", "AAPL", 106.0, 1.0),
+        ]
+    )
+
+    panel = prepare_daily_backtest_panel(
+        frame,
+        signal_delay=1,
+        rebalance_frequency="weekly",
+        execution_horizon_periods=3,
+    )
+    results = run_daily_backtest(
+        frame,
+        signal_delay=1,
+        rebalance_frequency="weekly",
+        execution_horizon_periods=3,
+    )
+
+    assert panel["executed_weight"].tolist() == pytest.approx(
+        [0.0, 0.0, 0.0, 0.0, 1 / 3, 2 / 3, 1.0]
+    )
+    assert panel["execution_horizon_remaining_periods"].tolist() == [
+        0,
+        0,
+        0,
+        0,
+        3,
+        2,
+        1,
+    ]
+    assert panel["execution_horizon_applied"].tolist() == [
+        False,
+        False,
+        False,
+        False,
+        True,
+        True,
+        False,
+    ]
+    assert panel["is_rebalance_date"].tolist() == [
+        True,
+        False,
+        False,
+        False,
+        True,
+        False,
+        False,
+    ]
+
+    horizon_days = results.loc[
+        results["date"].isin(
+            pd.to_datetime(["2024-01-08", "2024-01-09", "2024-01-10"])
+        )
+    ]
+    assert horizon_days["turnover"].tolist() == pytest.approx([1 / 3, 1 / 3, 1 / 3])
+    assert horizon_days["target_effective_weight_gap"].tolist() == pytest.approx(
+        [2 / 3, 1 / 3, 0.0]
+    )
+    assert horizon_days["execution_horizon_active"].tolist() == [True, True, True]
+    assert horizon_days["execution_horizon_applied"].tolist() == [
+        True,
+        True,
+        False,
+    ]
+
+
 def test_run_daily_backtest_applies_row_level_trade_weight_limits() -> None:
     """Explicit row-level trade limits should cap each executed weight change."""
     frame = _panel_with_weights(
@@ -1174,6 +1249,9 @@ def test_backtest_functions_validate_inputs() -> None:
 
     with pytest.raises(BacktestError, match="min_trade_weight"):
         run_daily_backtest(frame, min_trade_weight=-0.01)
+
+    with pytest.raises(BacktestError, match="execution_horizon_periods"):
+        run_daily_backtest(frame, execution_horizon_periods=0)
 
     with pytest.raises(BacktestError, match="max_turnover"):
         run_daily_backtest(frame, max_turnover=-0.1)

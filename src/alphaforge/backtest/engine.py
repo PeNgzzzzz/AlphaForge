@@ -45,6 +45,7 @@ def prepare_daily_backtest_panel(
     max_participation_rate: float | None = None,
     participation_notional: float | None = None,
     min_trade_weight: float | None = None,
+    execution_horizon_periods: int = 1,
     max_turnover: float | None = None,
     turnover_budget: float | None = None,
     turnover_budget_frequency: str = "monthly",
@@ -66,10 +67,13 @@ def prepare_daily_backtest_panel(
       weight when explicit buy/sell flags block the desired trade direction
     - ``partial_rebalance_target_weight`` moves only a configured fraction from
       the previous effective weight toward the constrained target on rebalance rows
+    - ``execution_horizon_target_weight`` moves toward the constrained target
+      over multiple close-to-close periods when an execution horizon is configured
     - ``executed_weight`` on date ``t`` applies the rebalance schedule,
       short availability, tradability, direction-specific execution flags,
-      partial rebalance fraction, row-level trade / participation limits, trade
-      clipping, turnover limit, and optional period turnover budget
+      partial rebalance fraction, execution horizon, row-level trade /
+      participation limits, trade clipping, turnover limit, and optional period
+      turnover budget
     - ``effective_weight`` on date ``t`` is the executed allocation used for return ``t``
     """
     signal_delay = _normalize_positive_int(signal_delay, parameter_name="signal_delay")
@@ -114,6 +118,10 @@ def prepare_daily_backtest_panel(
     min_trade_weight = _normalize_optional_non_negative_float(
         min_trade_weight,
         parameter_name="min_trade_weight",
+    )
+    execution_horizon_periods = _normalize_positive_int(
+        execution_horizon_periods,
+        parameter_name="execution_horizon_periods",
     )
     max_turnover = _normalize_optional_non_negative_float(
         max_turnover,
@@ -240,6 +248,13 @@ def prepare_daily_backtest_panel(
     panel["sell_limit_applied"] = False
     panel["rebalance_stagger_skipped"] = False
     panel["partial_rebalance_applied"] = False
+    panel["execution_horizon_periods"] = execution_horizon_periods
+    panel["execution_horizon_remaining_periods"] = 0
+    panel["execution_horizon_target_weight"] = panel[
+        "partial_rebalance_target_weight"
+    ]
+    panel["execution_horizon_active"] = False
+    panel["execution_horizon_applied"] = False
     panel["participation_limit_applied"] = False
     panel["trade_limit_applied"] = False
     panel["trade_clip_applied"] = False
@@ -250,6 +265,8 @@ def prepare_daily_backtest_panel(
     panel["turnover_budget_applied"] = False
 
     previous_effective_by_symbol: dict[str, float] = {}
+    execution_horizon_target_by_symbol: dict[str, float] = {}
+    execution_horizon_remaining_by_symbol: dict[str, int] = {}
     turnover_budget_remaining_by_period: dict[str, float] = {}
     for date in panel["date"].drop_duplicates().sort_values():
         date_mask = panel["date"] == date
@@ -260,44 +277,57 @@ def prepare_daily_backtest_panel(
         delayed_target_weight = panel.loc[date_mask, "delayed_target_weight"].astype(
             float
         )
-        short_constrained_target_weight = panel.loc[
-            date_mask,
-            "short_constrained_target_weight",
-        ].astype(float)
         desired_weight_change = delayed_target_weight - previous_effective_weight
         is_base_rebalance_date = bool(
             panel.loc[date_mask, "is_base_rebalance_date"].iloc[0]
         )
         can_rebalance = panel.loc[date_mask, "is_rebalance_date"].astype(bool)
+        pending_horizon_target_weight = (
+            day_symbols.map(execution_horizon_target_by_symbol).astype(float)
+        )
+        pending_horizon_remaining_periods = (
+            day_symbols.map(execution_horizon_remaining_by_symbol)
+            .fillna(0)
+            .astype("int64")
+        )
+        pending_horizon_active = pending_horizon_remaining_periods.gt(0)
+        can_execute = can_rebalance | pending_horizon_active
+        allow_execution = bool(can_execute.any())
+        execution_plan_target_weight = delayed_target_weight.mask(
+            ~can_rebalance & pending_horizon_active,
+            pending_horizon_target_weight,
+        ).mask(~can_execute, previous_effective_weight)
         short_availability_limit_applied = pd.Series(
             False,
             index=desired_weight_change.index,
             dtype="bool",
         )
-        if is_base_rebalance_date:
-            short_availability_limit_applied = (
-                can_rebalance
-                & delayed_target_weight.lt(0.0)
-                & ~panel.loc[date_mask, "is_shortable"]
-            )
+        short_availability_limit_applied = (
+            can_execute
+            & execution_plan_target_weight.lt(0.0)
+            & ~panel.loc[date_mask, "is_shortable"]
+        )
+        short_constrained_target_weight = execution_plan_target_weight.mask(
+            short_availability_limit_applied,
+            0.0,
+        )
         tradability_limit_applied = pd.Series(
             False,
             index=desired_weight_change.index,
             dtype="bool",
         )
         tradability_constrained_target_weight = short_constrained_target_weight.copy()
-        if is_base_rebalance_date:
-            tradability_limit_applied = (
-                can_rebalance
-                & ~panel.loc[date_mask, "is_tradable"]
-                & short_constrained_target_weight.ne(previous_effective_weight)
+        tradability_limit_applied = (
+            can_execute
+            & ~panel.loc[date_mask, "is_tradable"]
+            & short_constrained_target_weight.ne(previous_effective_weight)
+        )
+        tradability_constrained_target_weight = (
+            short_constrained_target_weight.mask(
+                tradability_limit_applied,
+                previous_effective_weight,
             )
-            tradability_constrained_target_weight = (
-                short_constrained_target_weight.mask(
-                    tradability_limit_applied,
-                    previous_effective_weight,
-                )
-            )
+        )
         buy_limit_applied = pd.Series(
             False,
             index=desired_weight_change.index,
@@ -309,34 +339,33 @@ def prepare_daily_backtest_panel(
             dtype="bool",
         )
         direction_constrained_target_weight = tradability_constrained_target_weight.copy()
-        if is_base_rebalance_date:
-            direction_desired_weight_change = (
-                direction_constrained_target_weight - previous_effective_weight
+        direction_desired_weight_change = (
+            direction_constrained_target_weight - previous_effective_weight
+        )
+        buy_limit_applied = (
+            can_execute
+            & direction_desired_weight_change.gt(0.0)
+            & ~panel.loc[date_mask, "is_buyable"]
+        )
+        sell_limit_applied = (
+            can_execute
+            & direction_desired_weight_change.lt(0.0)
+            & ~panel.loc[date_mask, "is_sellable"]
+        )
+        direction_limit_applied = buy_limit_applied | sell_limit_applied
+        direction_constrained_target_weight = (
+            direction_constrained_target_weight.mask(
+                direction_limit_applied,
+                previous_effective_weight,
             )
-            buy_limit_applied = (
-                can_rebalance
-                & direction_desired_weight_change.gt(0.0)
-                & ~panel.loc[date_mask, "is_buyable"]
-            )
-            sell_limit_applied = (
-                can_rebalance
-                & direction_desired_weight_change.lt(0.0)
-                & ~panel.loc[date_mask, "is_sellable"]
-            )
-            direction_limit_applied = buy_limit_applied | sell_limit_applied
-            direction_constrained_target_weight = (
-                direction_constrained_target_weight.mask(
-                    direction_limit_applied,
-                    previous_effective_weight,
-                )
-            )
+        )
         rebalance_stagger_skipped = (
             is_base_rebalance_date
             & ~can_rebalance
             & delayed_target_weight.ne(previous_effective_weight)
         )
         direction_constrained_target_weight = direction_constrained_target_weight.mask(
-            ~can_rebalance,
+            ~can_execute,
             previous_effective_weight,
         )
         partial_rebalance_target_weight = direction_constrained_target_weight.copy()
@@ -352,18 +381,73 @@ def prepare_daily_backtest_panel(
             partial_rebalance_applied = (
                 can_rebalance & partial_desired_weight_change.ne(0.0)
             )
-            partial_rebalance_target_weight = previous_effective_weight + (
-                partial_desired_weight_change * partial_rebalance_fraction
+            partial_rebalance_target_weight = partial_rebalance_target_weight.mask(
+                can_rebalance,
+                previous_effective_weight
+                + (partial_desired_weight_change * partial_rebalance_fraction),
+            )
+        execution_horizon_plan_target_weight = partial_rebalance_target_weight.mask(
+            ~can_rebalance & pending_horizon_active,
+            execution_plan_target_weight,
+        )
+        execution_horizon_plan_gap = (
+            execution_horizon_plan_target_weight - previous_effective_weight
+        )
+        execution_horizon_has_plan = (
+            can_execute
+            & execution_horizon_plan_gap.abs().gt(_TURNOVER_LIMIT_TOLERANCE)
+        )
+        execution_horizon_remaining_periods = pd.Series(
+            0,
+            index=desired_weight_change.index,
+            dtype="int64",
+        )
+        if execution_horizon_periods > 1:
+            execution_horizon_remaining_periods = pending_horizon_remaining_periods.mask(
+                can_rebalance,
+                execution_horizon_periods,
+            ).where(execution_horizon_has_plan, 0)
+        execution_horizon_active = (
+            execution_horizon_periods > 1
+        ) & execution_horizon_remaining_periods.gt(0)
+        horizon_desired_weight_change = (
+            partial_rebalance_target_weight - previous_effective_weight
+        )
+        execution_horizon_target_weight = partial_rebalance_target_weight.copy()
+        execution_horizon_applied = pd.Series(
+            False,
+            index=desired_weight_change.index,
+            dtype="bool",
+        )
+        if execution_horizon_periods > 1:
+            safe_remaining_periods = (
+                execution_horizon_remaining_periods.mask(
+                    execution_horizon_remaining_periods.eq(0),
+                    1,
+                )
+                .astype(float)
+            )
+            execution_horizon_applied = (
+                execution_horizon_active
+                & execution_horizon_remaining_periods.gt(1)
+                & horizon_desired_weight_change.abs().gt(_TURNOVER_LIMIT_TOLERANCE)
+            )
+            execution_horizon_target_weight = previous_effective_weight + (
+                horizon_desired_weight_change / safe_remaining_periods
+            )
+            execution_horizon_target_weight = execution_horizon_target_weight.mask(
+                ~can_execute,
+                previous_effective_weight,
             )
         execution_desired_weight_change = (
-            partial_rebalance_target_weight - previous_effective_weight
+            execution_horizon_target_weight - previous_effective_weight
         )
         participation_limit_applied = pd.Series(
             False,
             index=desired_weight_change.index,
             dtype="bool",
         )
-        if is_base_rebalance_date:
+        if allow_execution:
             participation_trade_weight_limit = panel.loc[
                 date_mask,
                 "participation_trade_weight_limit",
@@ -372,7 +456,7 @@ def prepare_daily_backtest_panel(
                 panel.loc[date_mask, "max_trade_weight"]
             )
             participation_limit_applied = (
-                can_rebalance
+                can_execute
                 & execution_desired_weight_change.abs().gt(
                     participation_trade_weight_limit
                 )
@@ -380,21 +464,21 @@ def prepare_daily_backtest_panel(
             )
         trade_limited_target_weight, trade_limit_applied = _apply_trade_weight_limit(
             previous_effective_weight,
-            partial_rebalance_target_weight,
+            execution_horizon_target_weight,
             max_trade_weight=panel.loc[date_mask, "max_trade_weight"],
-            allow_rebalance=is_base_rebalance_date,
+            allow_rebalance=allow_execution,
         )
         clipped_target_weight, trade_clip_applied = _apply_min_trade_weight_clip(
             previous_effective_weight,
             trade_limited_target_weight,
             min_trade_weight=min_trade_weight,
-            allow_rebalance=is_base_rebalance_date,
+            allow_rebalance=allow_execution,
         )
         turnover_limited_weight, turnover_limit_applied = _apply_turnover_limit(
             previous_effective_weight,
             clipped_target_weight,
             max_turnover=max_turnover,
-            allow_rebalance=is_base_rebalance_date,
+            allow_rebalance=allow_execution,
         )
         turnover_budget_period = ""
         turnover_budget_remaining_before = np.nan
@@ -416,7 +500,7 @@ def prepare_daily_backtest_panel(
                 previous_effective_weight,
                 turnover_limited_weight,
                 max_turnover=turnover_budget_remaining_before,
-                allow_rebalance=is_base_rebalance_date,
+                allow_rebalance=allow_execution,
             )
             realized_budget_turnover = float(
                 (executed_weight - previous_effective_weight).abs().sum()
@@ -442,11 +526,26 @@ def prepare_daily_backtest_panel(
         panel.loc[date_mask, "tradability_constrained_target_weight"] = (
             tradability_constrained_target_weight.to_numpy()
         )
+        panel.loc[date_mask, "short_constrained_target_weight"] = (
+            short_constrained_target_weight.to_numpy()
+        )
         panel.loc[date_mask, "direction_constrained_target_weight"] = (
             direction_constrained_target_weight.to_numpy()
         )
         panel.loc[date_mask, "partial_rebalance_target_weight"] = (
             partial_rebalance_target_weight.to_numpy()
+        )
+        panel.loc[date_mask, "execution_horizon_remaining_periods"] = (
+            execution_horizon_remaining_periods.to_numpy()
+        )
+        panel.loc[date_mask, "execution_horizon_target_weight"] = (
+            execution_horizon_target_weight.to_numpy()
+        )
+        panel.loc[date_mask, "execution_horizon_active"] = (
+            execution_horizon_active.to_numpy()
+        )
+        panel.loc[date_mask, "execution_horizon_applied"] = (
+            execution_horizon_applied.to_numpy()
         )
         panel.loc[date_mask, "target_turnover_contribution"] = desired_weight_change.abs().to_numpy()
         panel.loc[date_mask, "turnover_contribution"] = weight_change.abs().to_numpy()
@@ -478,6 +577,28 @@ def prepare_daily_backtest_panel(
         previous_effective_by_symbol.update(
             zip(day_symbols.tolist(), executed_weight.astype(float).tolist())
         )
+        if execution_horizon_periods > 1:
+            for row_index, symbol in zip(
+                execution_horizon_remaining_periods.index,
+                day_symbols.tolist(),
+            ):
+                if not bool(can_execute.loc[row_index]):
+                    continue
+                remaining_periods = int(execution_horizon_remaining_periods.loc[row_index])
+                next_remaining_periods = remaining_periods - 1
+                plan_target = float(execution_horizon_plan_target_weight.loc[row_index])
+                ending_weight = float(executed_weight.loc[row_index])
+                if (
+                    next_remaining_periods > 0
+                    and abs(plan_target - ending_weight) > _TURNOVER_LIMIT_TOLERANCE
+                ):
+                    execution_horizon_target_by_symbol[symbol] = plan_target
+                    execution_horizon_remaining_by_symbol[symbol] = (
+                        next_remaining_periods
+                    )
+                else:
+                    execution_horizon_target_by_symbol.pop(symbol, None)
+                    execution_horizon_remaining_by_symbol.pop(symbol, None)
 
     panel["gross_return_contribution"] = (
         panel["effective_weight"] * panel["asset_return"].fillna(0.0)
@@ -513,6 +634,7 @@ def run_daily_backtest(
     max_participation_rate: float | None = None,
     participation_notional: float | None = None,
     min_trade_weight: float | None = None,
+    execution_horizon_periods: int = 1,
     max_turnover: float | None = None,
     turnover_budget: float | None = None,
     turnover_budget_frequency: str = "monthly",
@@ -544,6 +666,10 @@ def run_daily_backtest(
         borrow_fee_bps_column,
         parameter_name="borrow_fee_bps_column",
     )
+    execution_horizon_periods = _normalize_positive_int(
+        execution_horizon_periods,
+        parameter_name="execution_horizon_periods",
+    )
     max_turnover = _normalize_optional_non_negative_float(
         max_turnover,
         parameter_name="max_turnover",
@@ -574,6 +700,7 @@ def run_daily_backtest(
         max_participation_rate=max_participation_rate,
         participation_notional=participation_notional,
         min_trade_weight=min_trade_weight,
+        execution_horizon_periods=execution_horizon_periods,
         max_turnover=max_turnover,
         turnover_budget=turnover_budget,
         turnover_budget_frequency=turnover_budget_frequency,
@@ -661,6 +788,8 @@ def run_daily_backtest(
             sell_limit_applied=("sell_limit_applied", "max"),
             rebalance_stagger_skipped=("rebalance_stagger_skipped", "max"),
             partial_rebalance_applied=("partial_rebalance_applied", "max"),
+            execution_horizon_active=("execution_horizon_active", "max"),
+            execution_horizon_applied=("execution_horizon_applied", "max"),
             participation_limit_applied=("participation_limit_applied", "max"),
             trade_limit_applied=("trade_limit_applied", "max"),
             trade_clip_applied=("trade_clip_applied", "max"),

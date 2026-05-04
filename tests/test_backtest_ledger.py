@@ -128,6 +128,53 @@ def test_build_position_ledger_exposes_turnover_budget_carry() -> None:
     assert ledger["turnover_budget_applied"].tolist() == [True, False, True]
 
 
+def test_build_position_ledger_exposes_execution_horizon_carry() -> None:
+    """Execution horizons should show carried position changes."""
+    frame = _panel_with_weights(
+        [
+            ("2024-01-02", "AAPL", 100.0, 0.0),
+            ("2024-01-03", "AAPL", 101.0, 1.0),
+            ("2024-01-04", "AAPL", 102.0, 1.0),
+            ("2024-01-05", "AAPL", 103.0, 1.0),
+            ("2024-01-08", "AAPL", 104.0, 1.0),
+            ("2024-01-09", "AAPL", 105.0, 1.0),
+            ("2024-01-10", "AAPL", 106.0, 1.0),
+        ]
+    )
+
+    ledger = build_position_ledger(
+        frame,
+        signal_delay=1,
+        rebalance_frequency="weekly",
+        execution_horizon_periods=3,
+    )
+
+    assert ledger["date"].tolist() == [
+        pd.Timestamp("2024-01-04"),
+        pd.Timestamp("2024-01-05"),
+        pd.Timestamp("2024-01-08"),
+        pd.Timestamp("2024-01-09"),
+        pd.Timestamp("2024-01-10"),
+    ]
+    assert ledger["trade_weight"].tolist() == pytest.approx(
+        [0.0, 0.0, 1 / 3, 1 / 3, 1 / 3]
+    )
+    assert ledger["ending_weight"].tolist() == pytest.approx(
+        [0.0, 0.0, 1 / 3, 2 / 3, 1.0]
+    )
+    assert ledger["target_position_gap"].tolist() == pytest.approx(
+        [1.0, 1.0, 2 / 3, 1 / 3, 0.0]
+    )
+    assert ledger["execution_horizon_remaining_periods"].tolist() == [0, 0, 3, 2, 1]
+    assert ledger["execution_horizon_applied"].tolist() == [
+        False,
+        False,
+        True,
+        True,
+        False,
+    ]
+
+
 def test_build_position_ledger_exposes_partial_rebalance_carry() -> None:
     """Partial rebalancing should show slower target convergence in the ledger."""
     frame = _panel_with_weights(

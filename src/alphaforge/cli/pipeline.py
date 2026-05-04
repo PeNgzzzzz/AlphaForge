@@ -438,6 +438,7 @@ def run_backtest_with_config(
         max_participation_rate=backtest_config.max_participation_rate,
         participation_notional=backtest_config.participation_notional,
         min_trade_weight=backtest_config.min_trade_weight,
+        execution_horizon_periods=backtest_config.execution_horizon_periods,
         max_turnover=backtest_config.max_turnover,
         turnover_budget=backtest_config.turnover_budget,
         turnover_budget_frequency=backtest_config.turnover_budget_frequency,

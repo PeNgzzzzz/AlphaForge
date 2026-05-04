@@ -33,6 +33,7 @@ signal_delay = 1
 rebalance_frequency = "weekly"
 commission_bps = 1.0
 slippage_bps = 2.0
+execution_horizon_periods = 3
 max_turnover = 1.0
 turnover_budget = 2.0
 turnover_budget_frequency = "monthly"
