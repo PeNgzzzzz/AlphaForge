@@ -413,6 +413,7 @@ def test_load_pipeline_config_parses_stage2_execution_settings(tmp_path: Path) -
             "max_participation_rate": "0.10",
             "participation_notional": "1000000.0",
             "min_trade_weight": "0.02",
+            "execution_horizon_periods": "3",
             "max_turnover": "0.5",
             "turnover_budget": "2.0",
             "turnover_budget_frequency": '"monthly"',
@@ -449,6 +450,7 @@ def test_load_pipeline_config_parses_stage2_execution_settings(tmp_path: Path) -
     assert config.backtest.max_participation_rate == pytest.approx(0.10)
     assert config.backtest.participation_notional == pytest.approx(1000000.0)
     assert config.backtest.min_trade_weight == pytest.approx(0.02)
+    assert config.backtest.execution_horizon_periods == 3
     assert config.backtest.max_turnover == pytest.approx(0.5)
     assert config.backtest.turnover_budget == pytest.approx(2.0)
     assert config.backtest.turnover_budget_frequency == "monthly"
@@ -738,6 +740,23 @@ def test_load_pipeline_config_rejects_invalid_partial_rebalance_fraction(
     )
 
     with pytest.raises(ConfigError, match="backtest.partial_rebalance_fraction"):
+        load_pipeline_config(config_path)
+
+
+@pytest.mark.parametrize("execution_horizon_periods", ["0", "true"])
+def test_load_pipeline_config_rejects_invalid_execution_horizon_periods(
+    tmp_path: Path,
+    execution_horizon_periods: str,
+) -> None:
+    """Execution horizons should be positive integer periods."""
+    config_path = _write_pipeline_fixture(
+        tmp_path,
+        backtest_overrides={
+            "execution_horizon_periods": execution_horizon_periods,
+        },
+    )
+
+    with pytest.raises(ConfigError, match="backtest.execution_horizon_periods"):
         load_pipeline_config(config_path)
 
 

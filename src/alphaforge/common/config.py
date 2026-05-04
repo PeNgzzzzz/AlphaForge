@@ -269,6 +269,7 @@ class BacktestConfig:
     max_participation_rate: float | None = None
     participation_notional: float | None = None
     min_trade_weight: float | None = None
+    execution_horizon_periods: int = 1
     max_turnover: float | None = None
     turnover_budget: float | None = None
     turnover_budget_frequency: str = "monthly"
@@ -1413,6 +1414,10 @@ def _parse_backtest_config(
         min_trade_weight=_normalize_optional_non_negative_float(
             section.get("min_trade_weight"),
             "backtest.min_trade_weight",
+        ),
+        execution_horizon_periods=_normalize_positive_int(
+            section.get("execution_horizon_periods", 1),
+            "backtest.execution_horizon_periods",
         ),
         max_turnover=_normalize_optional_non_negative_float(
             section.get("max_turnover"),

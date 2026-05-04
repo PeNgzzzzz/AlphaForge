@@ -225,6 +225,9 @@ def build_config_snapshot(config: AlphaForgeConfig) -> dict[str, Any]:
             "max_participation_rate": config.backtest.max_participation_rate,
             "participation_notional": config.backtest.participation_notional,
             "min_trade_weight": config.backtest.min_trade_weight,
+            "execution_horizon_periods": (
+                config.backtest.execution_horizon_periods
+            ),
             "max_turnover": config.backtest.max_turnover,
             "turnover_budget": config.backtest.turnover_budget,
             "turnover_budget_frequency": (

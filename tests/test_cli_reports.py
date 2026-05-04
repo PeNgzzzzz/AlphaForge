@@ -45,6 +45,7 @@ def _minimal_report_context() -> dict[str, object]:
                 "is_rebalance_date": [True, False],
                 "rebalance_stagger_skipped": [False, True],
                 "partial_rebalance_applied": [False, True],
+                "execution_horizon_applied": [True, False],
                 "turnover_limit_applied": [False, False],
                 "turnover_budget_applied": [False, True],
                 "short_availability_limit_applied": [True, False],
@@ -132,6 +133,7 @@ def test_render_report_text_renders_sections_from_precomputed_context() -> None:
     assert "Base Rebalance Dates: 2/2" in report_text
     assert "Staggered Rebalance Skipped Dates: 1/2" in report_text
     assert "Partial Rebalance Applied Dates: 1/2" in report_text
+    assert "Execution Horizon Applied Dates: 1/2" in report_text
     assert "Turnover Budget Applied Dates: 1/2" in report_text
     assert "Short Availability Limit Applied Dates: 1/2" in report_text
     assert "Tradability Limit Applied Dates: 1/2" in report_text
@@ -251,6 +253,23 @@ def test_describe_execution_configuration_reports_turnover_budget() -> None:
     text = describe_execution_configuration(config)
 
     assert "Turnover Budget: 2.0 per monthly" in text
+
+
+def test_describe_execution_configuration_reports_execution_horizon() -> None:
+    """Execution assumptions should name explicit execution horizon settings."""
+    base_config = load_pipeline_config(Path("configs/momentum_example.toml"))
+    assert base_config.backtest is not None
+    config = replace(
+        base_config,
+        backtest=replace(
+            base_config.backtest,
+            execution_horizon_periods=3,
+        ),
+    )
+
+    text = describe_execution_configuration(config)
+
+    assert "Execution Horizon Periods: 3" in text
 
 
 def test_describe_execution_configuration_reports_liquidity_slippage() -> None:

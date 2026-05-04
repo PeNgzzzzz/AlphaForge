@@ -16,7 +16,7 @@ The project is built to be technically conservative, reproducible, and easy to e
 - Optional lagged universe filters for price, rolling volume, rolling dollar volume, listing history, required index membership, and explicit trading status.
 - Reusable price signals backed by inspectable factor definitions: momentum, mean reversion, and trend, with optional within-date transform definitions for winsorization, clipping, numeric exposure residualization, z-score, robust z-score, and rank normalization.
 - Long-only and long-short portfolio construction with equal-weight or score-weight normalization.
-- Conservative daily close-to-close backtesting with explicit signal delay, configurable close-to-close fill timing, rebalance frequency, explicit staggered rebalance cohorts, explicit weight-level partial rebalance fractions, transaction costs, liquidity-bucket slippage bps, market-impact cost approximations, short borrow costs from explicit annualized fee columns, explicit short availability flags, explicit tradability flags, turnover limits, period turnover budgets, participation caps, minimum trade clipping, target-weight order diagnostics, and a weight-based position ledger.
+- Conservative daily close-to-close backtesting with explicit signal delay, configurable close-to-close fill timing, rebalance frequency, explicit staggered rebalance cohorts, explicit weight-level partial rebalance fractions, explicit weight-level execution horizons, transaction costs, liquidity-bucket slippage bps, market-impact cost approximations, short borrow costs from explicit annualized fee columns, explicit short availability flags, explicit tradability flags, turnover limits, period turnover budgets, participation caps, minimum trade clipping, target-weight order diagnostics, and a weight-based position ledger.
 - Performance, risk, and factor diagnostics, including benchmark-relative metrics, IC, rolling IC, quantile analysis, and coverage diagnostics.
 - Config-driven CLI workflows for validation, dataset building, backtesting, reporting, parameter sweeps, walk-forward evaluation, and experiment comparison.
 - Static report visualization, HTML report packaging, and lightweight artifact bundles.
@@ -96,6 +96,8 @@ The project is built to be technically conservative, reproducible, and easy to e
 - Optional `partial_rebalance_fraction` to move each rebalance row only partway
   from its previous effective weight toward the schedule- and
   execution-constrained target weight
+- Optional `execution_horizon_periods` to spread a rebalance target over
+  multiple close-to-close periods at the weight level
 - Split commission/slippage costs with legacy `transaction_cost_bps`
   compatibility and optional explicit row-level bps cost columns
 - Optional `liquidity_bucket_column` plus
@@ -122,11 +124,12 @@ The project is built to be technically conservative, reproducible, and easy to e
   below a configured minimum execution threshold
 - Optional turnover caps and period turnover budgets with target vs realized execution diagnostics
 - Target-weight order diagnostics with desired/executed weight deltas,
-  rebalance-schedule skips, partial rebalance targets, turnover- and
-  budget-limited gaps, and simple buy/sell side labels
+  rebalance-schedule skips, partial rebalance targets, execution-horizon
+  slices, turnover- and budget-limited gaps, and simple buy/sell side labels
 - Weight-based position ledger with starting/trade/ending weights, position
   return contribution, short borrow cost contribution, partial rebalance
-  targets, turnover budget state, target gaps, and simple long/short/flat labels
+  targets, execution-horizon state, turnover budget state, target gaps, and
+  simple long/short/flat labels
 
 ### Analytics and Visualization
 
@@ -247,9 +250,10 @@ Most example datasets in `data/raw/` are deterministic and synthetic. They are i
 Alpha Vantage `TIME_SERIES_DAILY` smoke dataset for AAPL, MSFT, NVDA, XOM, and a
 SPY benchmark return series. It is a real-data ingestion example, not a broad
 research universe or a basis for alpha claims. The example uses a simple weekly
-long-only backtest with explicit costs, a per-rebalance turnover cap, and a
-monthly turnover budget to keep the smoke run conservative. API keys should stay
-in local environment files such as `.env`, which is ignored by Git.
+long-only backtest with explicit costs, a three-period weight-level execution
+horizon, a per-rebalance turnover cap, and a monthly turnover budget to keep the
+smoke run conservative. API keys should stay in local environment files such as
+`.env`, which is ignored by Git.
 
 `configs/market_cap_grouped_diagnostics_example.toml` demonstrates the optional shares-outstanding join, same-date market-cap buckets, and explicit grouped IC / grouped coverage diagnostics with `diagnostics.group_columns = ["market_cap_bucket"]`.
 
@@ -696,6 +700,9 @@ Result:
 - `partial_rebalance_fraction` is a weight-level policy that moves targets
   gradually on rebalance rows; it is not share-level partial fills, fill-price
   simulation, queue priority, or broker-style order state
+- `execution_horizon_periods` carries a rebalance target over multiple daily
+  close-to-close periods at the weight level; it is not intraday participation,
+  child-order scheduling, fill-price simulation, or broker order state
 - Row-level execution limits can use an explicit precomputed
   `max_trade_weight_column` or optional daily participation caps based on
   `close * volume * max_participation_rate / participation_notional`; the

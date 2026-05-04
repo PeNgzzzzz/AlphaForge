@@ -122,6 +122,51 @@ def test_generate_target_weight_orders_exposes_turnover_budget_orders() -> None:
     )
 
 
+def test_generate_target_weight_orders_exposes_execution_horizon_orders() -> None:
+    """Execution horizons should expose carried orders on non-rebalance dates."""
+    frame = _panel_with_weights(
+        [
+            ("2024-01-02", "AAPL", 100.0, 0.0),
+            ("2024-01-03", "AAPL", 101.0, 1.0),
+            ("2024-01-04", "AAPL", 102.0, 1.0),
+            ("2024-01-05", "AAPL", 103.0, 1.0),
+            ("2024-01-08", "AAPL", 104.0, 1.0),
+            ("2024-01-09", "AAPL", 105.0, 1.0),
+            ("2024-01-10", "AAPL", 106.0, 1.0),
+        ]
+    )
+
+    orders = generate_target_weight_orders(
+        frame,
+        signal_delay=1,
+        rebalance_frequency="weekly",
+        execution_horizon_periods=3,
+    )
+
+    assert orders["date"].tolist() == [
+        pd.Timestamp("2024-01-04"),
+        pd.Timestamp("2024-01-05"),
+        pd.Timestamp("2024-01-08"),
+        pd.Timestamp("2024-01-09"),
+        pd.Timestamp("2024-01-10"),
+    ]
+    assert orders["executed_order_weight"].tolist() == pytest.approx(
+        [0.0, 0.0, 1 / 3, 1 / 3, 1 / 3]
+    )
+    assert orders["unfilled_order_weight"].tolist() == pytest.approx(
+        [1.0, 1.0, 2 / 3, 1 / 3, 0.0]
+    )
+    assert orders["execution_horizon_remaining_periods"].tolist() == [0, 0, 3, 2, 1]
+    assert orders["execution_horizon_applied"].tolist() == [
+        False,
+        False,
+        True,
+        True,
+        False,
+    ]
+    assert orders["is_rebalance_date"].tolist() == [False, False, True, False, False]
+
+
 def test_generate_target_weight_orders_exposes_partial_rebalance_orders() -> None:
     """Partial rebalancing should expose reduced orders and remaining target gaps."""
     frame = _panel_with_weights(
