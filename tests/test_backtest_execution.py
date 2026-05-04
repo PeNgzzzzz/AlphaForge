@@ -85,6 +85,36 @@ def test_generate_target_weight_orders_exposes_turnover_limited_orders() -> None
     assert orders["turnover_limit_applied"].tolist() == [True, False]
 
 
+def test_generate_target_weight_orders_exposes_partial_rebalance_orders() -> None:
+    """Partial rebalancing should expose reduced orders and remaining target gaps."""
+    frame = _panel_with_weights(
+        [
+            ("2024-01-02", "AAPL", 100.0, 0.0),
+            ("2024-01-03", "AAPL", 100.0, 1.0),
+            ("2024-01-04", "AAPL", 100.0, 1.0),
+            ("2024-01-05", "AAPL", 100.0, 1.0),
+        ]
+    )
+
+    orders = generate_target_weight_orders(
+        frame,
+        signal_delay=1,
+        partial_rebalance_fraction=0.5,
+    )
+
+    assert orders["date"].tolist() == [
+        pd.Timestamp("2024-01-04"),
+        pd.Timestamp("2024-01-05"),
+    ]
+    assert orders["partial_rebalance_target_weight"].tolist() == pytest.approx(
+        [0.5, 0.75]
+    )
+    assert orders["desired_order_weight"].tolist() == pytest.approx([1.0, 0.5])
+    assert orders["executed_order_weight"].tolist() == pytest.approx([0.5, 0.25])
+    assert orders["unfilled_order_weight"].tolist() == pytest.approx([0.5, 0.25])
+    assert orders["partial_rebalance_applied"].tolist() == [True, True]
+
+
 def test_generate_target_weight_orders_exposes_trade_limited_orders() -> None:
     """Row-level trade limits should show executed and unfilled order weights."""
     frame = _panel_with_weights(

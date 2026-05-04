@@ -92,6 +92,37 @@ def test_build_position_ledger_exposes_turnover_limited_carry() -> None:
     assert ledger["turnover_limit_applied"].tolist() == [True, False]
 
 
+def test_build_position_ledger_exposes_partial_rebalance_carry() -> None:
+    """Partial rebalancing should show slower target convergence in the ledger."""
+    frame = _panel_with_weights(
+        [
+            ("2024-01-02", "AAPL", 100.0, 0.0),
+            ("2024-01-03", "AAPL", 100.0, 1.0),
+            ("2024-01-04", "AAPL", 100.0, 1.0),
+            ("2024-01-05", "AAPL", 100.0, 1.0),
+        ]
+    )
+
+    ledger = build_position_ledger(
+        frame,
+        signal_delay=1,
+        partial_rebalance_fraction=0.5,
+    )
+
+    assert ledger["date"].tolist() == [
+        pd.Timestamp("2024-01-04"),
+        pd.Timestamp("2024-01-05"),
+    ]
+    assert ledger["starting_weight"].tolist() == pytest.approx([0.0, 0.5])
+    assert ledger["partial_rebalance_target_weight"].tolist() == pytest.approx(
+        [0.5, 0.75]
+    )
+    assert ledger["trade_weight"].tolist() == pytest.approx([0.5, 0.25])
+    assert ledger["ending_weight"].tolist() == pytest.approx([0.5, 0.75])
+    assert ledger["target_position_gap"].tolist() == pytest.approx([0.5, 0.25])
+    assert ledger["partial_rebalance_applied"].tolist() == [True, True]
+
+
 def test_build_position_ledger_exposes_trade_limited_carry() -> None:
     """Row-level trade limits should show partial positions and remaining gaps."""
     frame = _panel_with_weights(

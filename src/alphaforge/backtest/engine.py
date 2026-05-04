@@ -34,6 +34,7 @@ def prepare_daily_backtest_panel(
     rebalance_frequency: str = "daily",
     rebalance_stagger_column: str | None = None,
     rebalance_stagger_count: int | None = None,
+    partial_rebalance_fraction: float = 1.0,
     shortable_column: str | None = None,
     tradable_column: str | None = None,
     can_buy_column: str | None = None,
@@ -59,9 +60,12 @@ def prepare_daily_backtest_panel(
       weight when an explicit tradable flag says the row cannot trade
     - ``direction_constrained_target_weight`` keeps the previous effective
       weight when explicit buy/sell flags block the desired trade direction
+    - ``partial_rebalance_target_weight`` moves only a configured fraction from
+      the previous effective weight toward the constrained target on rebalance rows
     - ``executed_weight`` on date ``t`` applies the rebalance schedule,
       short availability, tradability, direction-specific execution flags,
-      row-level trade / participation limits, trade clipping, and turnover limit
+      partial rebalance fraction, row-level trade / participation limits, trade
+      clipping, and turnover limit
     - ``effective_weight`` on date ``t`` is the executed allocation used for return ``t``
     """
     signal_delay = _normalize_positive_int(signal_delay, parameter_name="signal_delay")
@@ -74,6 +78,10 @@ def prepare_daily_backtest_panel(
     rebalance_stagger_count = _resolve_rebalance_stagger_inputs(
         rebalance_stagger_column=rebalance_stagger_column,
         rebalance_stagger_count=rebalance_stagger_count,
+    )
+    partial_rebalance_fraction = _normalize_partial_rebalance_fraction(
+        partial_rebalance_fraction,
+        parameter_name="partial_rebalance_fraction",
     )
     shortable_column = _normalize_optional_column_name(
         shortable_column,
@@ -188,6 +196,9 @@ def prepare_daily_backtest_panel(
     panel["direction_constrained_target_weight"] = panel[
         "tradability_constrained_target_weight"
     ]
+    panel["partial_rebalance_target_weight"] = panel[
+        "direction_constrained_target_weight"
+    ]
     rebalance_dates = _build_rebalance_date_lookup(
         panel["date"],
         rebalance_frequency=rebalance_frequency,
@@ -217,6 +228,7 @@ def prepare_daily_backtest_panel(
     panel["buy_limit_applied"] = False
     panel["sell_limit_applied"] = False
     panel["rebalance_stagger_skipped"] = False
+    panel["partial_rebalance_applied"] = False
     panel["participation_limit_applied"] = False
     panel["trade_limit_applied"] = False
     panel["trade_clip_applied"] = False
@@ -311,8 +323,24 @@ def prepare_daily_backtest_panel(
             ~can_rebalance,
             previous_effective_weight,
         )
+        partial_rebalance_target_weight = direction_constrained_target_weight.copy()
+        partial_rebalance_applied = pd.Series(
+            False,
+            index=desired_weight_change.index,
+            dtype="bool",
+        )
+        if partial_rebalance_fraction < 1.0:
+            partial_desired_weight_change = (
+                direction_constrained_target_weight - previous_effective_weight
+            )
+            partial_rebalance_applied = (
+                can_rebalance & partial_desired_weight_change.ne(0.0)
+            )
+            partial_rebalance_target_weight = previous_effective_weight + (
+                partial_desired_weight_change * partial_rebalance_fraction
+            )
         execution_desired_weight_change = (
-            direction_constrained_target_weight - previous_effective_weight
+            partial_rebalance_target_weight - previous_effective_weight
         )
         participation_limit_applied = pd.Series(
             False,
@@ -336,7 +364,7 @@ def prepare_daily_backtest_panel(
             )
         trade_limited_target_weight, trade_limit_applied = _apply_trade_weight_limit(
             previous_effective_weight,
-            direction_constrained_target_weight,
+            partial_rebalance_target_weight,
             max_trade_weight=panel.loc[date_mask, "max_trade_weight"],
             allow_rebalance=is_base_rebalance_date,
         )
@@ -367,6 +395,9 @@ def prepare_daily_backtest_panel(
         panel.loc[date_mask, "direction_constrained_target_weight"] = (
             direction_constrained_target_weight.to_numpy()
         )
+        panel.loc[date_mask, "partial_rebalance_target_weight"] = (
+            partial_rebalance_target_weight.to_numpy()
+        )
         panel.loc[date_mask, "target_turnover_contribution"] = desired_weight_change.abs().to_numpy()
         panel.loc[date_mask, "turnover_contribution"] = weight_change.abs().to_numpy()
         panel.loc[date_mask, "target_effective_weight_gap"] = target_effective_weight_gap.to_numpy()
@@ -377,6 +408,9 @@ def prepare_daily_backtest_panel(
         panel.loc[date_mask, "sell_limit_applied"] = sell_limit_applied.to_numpy()
         panel.loc[date_mask, "rebalance_stagger_skipped"] = (
             rebalance_stagger_skipped.to_numpy()
+        )
+        panel.loc[date_mask, "partial_rebalance_applied"] = (
+            partial_rebalance_applied.to_numpy()
         )
         panel.loc[date_mask, "participation_limit_applied"] = participation_limit_applied.to_numpy()
         panel.loc[date_mask, "trade_limit_applied"] = trade_limit_applied.to_numpy()
@@ -403,6 +437,7 @@ def run_daily_backtest(
     rebalance_frequency: str = "daily",
     rebalance_stagger_column: str | None = None,
     rebalance_stagger_count: int | None = None,
+    partial_rebalance_fraction: float = 1.0,
     transaction_cost_bps: float | None = None,
     commission_bps: float = 0.0,
     slippage_bps: float = 0.0,
@@ -463,6 +498,7 @@ def run_daily_backtest(
         rebalance_frequency=rebalance_frequency,
         rebalance_stagger_column=rebalance_stagger_column,
         rebalance_stagger_count=rebalance_stagger_count,
+        partial_rebalance_fraction=partial_rebalance_fraction,
         shortable_column=shortable_column,
         tradable_column=tradable_column,
         can_buy_column=can_buy_column,
@@ -555,6 +591,7 @@ def run_daily_backtest(
             buy_limit_applied=("buy_limit_applied", "max"),
             sell_limit_applied=("sell_limit_applied", "max"),
             rebalance_stagger_skipped=("rebalance_stagger_skipped", "max"),
+            partial_rebalance_applied=("partial_rebalance_applied", "max"),
             participation_limit_applied=("participation_limit_applied", "max"),
             trade_limit_applied=("trade_limit_applied", "max"),
             trade_clip_applied=("trade_clip_applied", "max"),
@@ -650,6 +687,20 @@ def _normalize_optional_participation_rate(
     if rate > 1.0:
         raise BacktestError(f"{parameter_name} must be a float in [0.0, 1.0].")
     return rate
+
+
+def _normalize_partial_rebalance_fraction(
+    value: float,
+    *,
+    parameter_name: str,
+) -> float:
+    """Validate partial rebalance fractions constrained to (0.0, 1.0]."""
+    if isinstance(value, bool):
+        raise BacktestError(f"{parameter_name} must be a float in (0.0, 1.0].")
+    fraction = _normalize_positive_float(value, parameter_name=parameter_name)
+    if fraction > 1.0:
+        raise BacktestError(f"{parameter_name} must be a float in (0.0, 1.0].")
+    return fraction
 
 
 def _normalize_optional_column_name(

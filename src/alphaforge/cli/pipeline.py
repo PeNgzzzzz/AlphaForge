@@ -414,6 +414,7 @@ def run_backtest_with_config(
         rebalance_frequency=backtest_config.rebalance_frequency,
         rebalance_stagger_column=backtest_config.rebalance_stagger_column,
         rebalance_stagger_count=backtest_config.rebalance_stagger_count,
+        partial_rebalance_fraction=backtest_config.partial_rebalance_fraction,
         transaction_cost_bps=backtest_config.transaction_cost_bps,
         commission_bps=backtest_config.commission_bps,
         slippage_bps=backtest_config.slippage_bps,

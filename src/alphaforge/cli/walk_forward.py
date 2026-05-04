@@ -278,6 +278,7 @@ def evaluate_walk_forward_slice(
     if (
         backtest_config.rebalance_frequency != "daily"
         or backtest_config.rebalance_stagger_column is not None
+        or backtest_config.partial_rebalance_fraction != 1.0
         or backtest_config.max_turnover is not None
         or backtest_config.shortable_column is not None
         or backtest_config.tradable_column is not None
@@ -449,6 +450,7 @@ def _run_backtest_with_config(
         rebalance_frequency=backtest_config.rebalance_frequency,
         rebalance_stagger_column=backtest_config.rebalance_stagger_column,
         rebalance_stagger_count=backtest_config.rebalance_stagger_count,
+        partial_rebalance_fraction=backtest_config.partial_rebalance_fraction,
         transaction_cost_bps=backtest_config.transaction_cost_bps,
         commission_bps=backtest_config.commission_bps,
         slippage_bps=backtest_config.slippage_bps,

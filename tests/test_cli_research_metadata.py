@@ -33,6 +33,7 @@ def test_build_config_snapshot_records_research_assumptions() -> None:
     assert snapshot["backtest"]["fill_timing"] == "close"
     assert snapshot["backtest"]["rebalance_stagger_column"] is None
     assert snapshot["backtest"]["rebalance_stagger_count"] is None
+    assert snapshot["backtest"]["partial_rebalance_fraction"] == 1.0
     assert snapshot["backtest"]["commission_bps_column"] is None
     assert snapshot["backtest"]["slippage_bps_column"] is None
     assert snapshot["backtest"]["liquidity_bucket_column"] is None
