@@ -571,6 +571,68 @@ def test_run_daily_backtest_applies_max_turnover_progressively() -> None:
     assert bool(third_day["turnover_limit_applied"])
 
 
+def test_run_daily_backtest_applies_monthly_turnover_budget() -> None:
+    """A period budget should carry unused turnover and reset on new periods."""
+    frame = _panel_with_weights(
+        [
+            ("2024-01-02", "AAPL", 100.0, 0.0),
+            ("2024-01-03", "AAPL", 101.0, 1.0),
+            ("2024-01-04", "AAPL", 102.0, 1.0),
+            ("2024-02-01", "AAPL", 103.0, 0.0),
+            ("2024-02-02", "AAPL", 104.0, 0.0),
+        ]
+    )
+
+    panel = prepare_daily_backtest_panel(
+        frame,
+        signal_delay=1,
+        turnover_budget=0.6,
+        turnover_budget_frequency="monthly",
+    )
+    results = run_daily_backtest(
+        frame,
+        signal_delay=1,
+        turnover_budget=0.6,
+        turnover_budget_frequency="monthly",
+    )
+
+    assert panel["executed_weight"].tolist() == pytest.approx(
+        [0.0, 0.0, 0.6, 1.0, 0.8]
+    )
+    assert panel["turnover_budget_period"].tolist() == [
+        "2024-01",
+        "2024-01",
+        "2024-01",
+        "2024-02",
+        "2024-02",
+    ]
+    assert panel["turnover_budget_applied"].tolist() == [
+        False,
+        False,
+        True,
+        False,
+        True,
+    ]
+
+    january_trade = results.loc[
+        results["date"] == pd.Timestamp("2024-01-04")
+    ].iloc[0]
+    assert january_trade["turnover"] == pytest.approx(0.6)
+    assert january_trade["target_effective_weight_gap"] == pytest.approx(0.4)
+    assert january_trade["turnover_budget_remaining_before"] == pytest.approx(0.6)
+    assert january_trade["turnover_budget_remaining_after"] == pytest.approx(0.0)
+    assert bool(january_trade["turnover_budget_applied"])
+
+    february_trade = results.loc[
+        results["date"] == pd.Timestamp("2024-02-02")
+    ].iloc[0]
+    assert february_trade["turnover"] == pytest.approx(0.2)
+    assert february_trade["target_effective_weight_gap"] == pytest.approx(0.8)
+    assert february_trade["turnover_budget_remaining_before"] == pytest.approx(0.2)
+    assert february_trade["turnover_budget_remaining_after"] == pytest.approx(0.0)
+    assert bool(february_trade["turnover_budget_applied"])
+
+
 def test_run_daily_backtest_applies_row_level_trade_weight_limits() -> None:
     """Explicit row-level trade limits should cap each executed weight change."""
     frame = _panel_with_weights(
@@ -1115,6 +1177,16 @@ def test_backtest_functions_validate_inputs() -> None:
 
     with pytest.raises(BacktestError, match="max_turnover"):
         run_daily_backtest(frame, max_turnover=-0.1)
+
+    with pytest.raises(BacktestError, match="turnover_budget"):
+        run_daily_backtest(frame, turnover_budget=-0.1)
+
+    with pytest.raises(BacktestError, match="turnover_budget_frequency"):
+        run_daily_backtest(
+            frame,
+            turnover_budget=1.0,
+            turnover_budget_frequency="weekly",
+        )
 
     with pytest.raises(BacktestError, match="initial_nav"):
         run_daily_backtest(frame, initial_nav=0.0)

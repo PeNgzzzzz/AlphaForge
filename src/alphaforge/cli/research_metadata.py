@@ -226,6 +226,10 @@ def build_config_snapshot(config: AlphaForgeConfig) -> dict[str, Any]:
             "participation_notional": config.backtest.participation_notional,
             "min_trade_weight": config.backtest.min_trade_weight,
             "max_turnover": config.backtest.max_turnover,
+            "turnover_budget": config.backtest.turnover_budget,
+            "turnover_budget_frequency": (
+                config.backtest.turnover_budget_frequency
+            ),
             "initial_nav": config.backtest.initial_nav,
         }
     if config.symbol_metadata is not None:

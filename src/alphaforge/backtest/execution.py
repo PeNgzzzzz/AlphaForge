@@ -29,6 +29,8 @@ def generate_target_weight_orders(
     participation_notional: float | None = None,
     min_trade_weight: float | None = None,
     max_turnover: float | None = None,
+    turnover_budget: float | None = None,
+    turnover_budget_frequency: str = "monthly",
     min_order_weight: float = 0.0,
 ) -> pd.DataFrame:
     """Generate target-weight order diagnostics from portfolio weights.
@@ -58,6 +60,8 @@ def generate_target_weight_orders(
         participation_notional=participation_notional,
         min_trade_weight=min_trade_weight,
         max_turnover=max_turnover,
+        turnover_budget=turnover_budget,
+        turnover_budget_frequency=turnover_budget_frequency,
     )
 
     orders = panel.loc[
@@ -102,6 +106,10 @@ def generate_target_weight_orders(
             "trade_limit_applied",
             "trade_clip_applied",
             "turnover_limit_applied",
+            "turnover_budget_period",
+            "turnover_budget_remaining_before",
+            "turnover_budget_remaining_after",
+            "turnover_budget_applied",
         ],
     ].copy()
     orders = orders.rename(

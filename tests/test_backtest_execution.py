@@ -85,6 +85,43 @@ def test_generate_target_weight_orders_exposes_turnover_limited_orders() -> None
     assert orders["turnover_limit_applied"].tolist() == [True, False]
 
 
+def test_generate_target_weight_orders_exposes_turnover_budget_orders() -> None:
+    """Turnover budgets should expose budget-limited orders and remaining budget."""
+    frame = _panel_with_weights(
+        [
+            ("2024-01-02", "AAPL", 100.0, 0.0),
+            ("2024-01-03", "AAPL", 101.0, 1.0),
+            ("2024-01-04", "AAPL", 102.0, 1.0),
+            ("2024-02-01", "AAPL", 103.0, 0.0),
+            ("2024-02-02", "AAPL", 104.0, 0.0),
+        ]
+    )
+
+    orders = generate_target_weight_orders(
+        frame,
+        signal_delay=1,
+        turnover_budget=0.6,
+        turnover_budget_frequency="monthly",
+    )
+
+    assert orders["date"].tolist() == [
+        pd.Timestamp("2024-01-04"),
+        pd.Timestamp("2024-02-01"),
+        pd.Timestamp("2024-02-02"),
+    ]
+    assert orders["executed_order_weight"].tolist() == pytest.approx([0.6, 0.4, -0.2])
+    assert orders["unfilled_order_weight"].tolist() == pytest.approx([0.4, 0.0, -0.8])
+    assert orders["turnover_budget_period"].tolist() == [
+        "2024-01",
+        "2024-02",
+        "2024-02",
+    ]
+    assert orders["turnover_budget_applied"].tolist() == [True, False, True]
+    assert orders["turnover_budget_remaining_after"].tolist() == pytest.approx(
+        [0.0, 0.2, 0.0]
+    )
+
+
 def test_generate_target_weight_orders_exposes_partial_rebalance_orders() -> None:
     """Partial rebalancing should expose reduced orders and remaining target gaps."""
     frame = _panel_with_weights(

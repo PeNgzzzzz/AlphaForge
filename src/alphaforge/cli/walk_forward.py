@@ -287,6 +287,7 @@ def evaluate_walk_forward_slice(
         or backtest_config.max_trade_weight_column is not None
         or backtest_config.max_participation_rate is not None
         or backtest_config.min_trade_weight is not None
+        or backtest_config.turnover_budget is not None
     ):
         history_periods = None
 
@@ -475,6 +476,8 @@ def _run_backtest_with_config(
         participation_notional=backtest_config.participation_notional,
         min_trade_weight=backtest_config.min_trade_weight,
         max_turnover=backtest_config.max_turnover,
+        turnover_budget=backtest_config.turnover_budget,
+        turnover_budget_frequency=backtest_config.turnover_budget_frequency,
         initial_nav=backtest_config.initial_nav,
     )
 

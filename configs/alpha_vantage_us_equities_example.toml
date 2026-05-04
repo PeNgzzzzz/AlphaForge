@@ -34,6 +34,8 @@ rebalance_frequency = "weekly"
 commission_bps = 1.0
 slippage_bps = 2.0
 max_turnover = 1.0
+turnover_budget = 2.0
+turnover_budget_frequency = "monthly"
 initial_nav = 1.0
 
 [diagnostics]

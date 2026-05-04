@@ -16,7 +16,7 @@ The project is built to be technically conservative, reproducible, and easy to e
 - Optional lagged universe filters for price, rolling volume, rolling dollar volume, listing history, required index membership, and explicit trading status.
 - Reusable price signals backed by inspectable factor definitions: momentum, mean reversion, and trend, with optional within-date transform definitions for winsorization, clipping, numeric exposure residualization, z-score, robust z-score, and rank normalization.
 - Long-only and long-short portfolio construction with equal-weight or score-weight normalization.
-- Conservative daily close-to-close backtesting with explicit signal delay, configurable close-to-close fill timing, rebalance frequency, explicit staggered rebalance cohorts, explicit weight-level partial rebalance fractions, transaction costs, liquidity-bucket slippage bps, market-impact cost approximations, short borrow costs from explicit annualized fee columns, explicit short availability flags, explicit tradability flags, turnover limits, participation caps, minimum trade clipping, target-weight order diagnostics, and a weight-based position ledger.
+- Conservative daily close-to-close backtesting with explicit signal delay, configurable close-to-close fill timing, rebalance frequency, explicit staggered rebalance cohorts, explicit weight-level partial rebalance fractions, transaction costs, liquidity-bucket slippage bps, market-impact cost approximations, short borrow costs from explicit annualized fee columns, explicit short availability flags, explicit tradability flags, turnover limits, period turnover budgets, participation caps, minimum trade clipping, target-weight order diagnostics, and a weight-based position ledger.
 - Performance, risk, and factor diagnostics, including benchmark-relative metrics, IC, rolling IC, quantile analysis, and coverage diagnostics.
 - Config-driven CLI workflows for validation, dataset building, backtesting, reporting, parameter sweeps, walk-forward evaluation, and experiment comparison.
 - Static report visualization, HTML report packaging, and lightweight artifact bundles.
@@ -120,13 +120,13 @@ The project is built to be technically conservative, reproducible, and easy to e
   row-level trade-weight caps from same-row `close * volume`
 - Optional `min_trade_weight` to clip nonzero per-symbol trade-weight changes
   below a configured minimum execution threshold
-- Optional turnover caps with target vs realized execution diagnostics
+- Optional turnover caps and period turnover budgets with target vs realized execution diagnostics
 - Target-weight order diagnostics with desired/executed weight deltas,
-  rebalance-schedule skips, partial rebalance targets, turnover-limited gaps,
-  and simple buy/sell side labels
+  rebalance-schedule skips, partial rebalance targets, turnover- and
+  budget-limited gaps, and simple buy/sell side labels
 - Weight-based position ledger with starting/trade/ending weights, position
   return contribution, short borrow cost contribution, partial rebalance
-  targets, target gaps, and simple long/short/flat labels
+  targets, turnover budget state, target gaps, and simple long/short/flat labels
 
 ### Analytics and Visualization
 
@@ -246,8 +246,10 @@ Most example datasets in `data/raw/` are deterministic and synthetic. They are i
 `configs/alpha_vantage_us_equities_example.toml` points at a small checked-in
 Alpha Vantage `TIME_SERIES_DAILY` smoke dataset for AAPL, MSFT, NVDA, XOM, and a
 SPY benchmark return series. It is a real-data ingestion example, not a broad
-research universe or a basis for alpha claims. API keys should stay in local
-environment files such as `.env`, which is ignored by Git.
+research universe or a basis for alpha claims. The example uses a simple weekly
+long-only backtest with explicit costs, a per-rebalance turnover cap, and a
+monthly turnover budget to keep the smoke run conservative. API keys should stay
+in local environment files such as `.env`, which is ignored by Git.
 
 `configs/market_cap_grouped_diagnostics_example.toml` demonstrates the optional shares-outstanding join, same-date market-cap buckets, and explicit grouped IC / grouped coverage diagnostics with `diagnostics.group_columns = ["market_cap_bucket"]`.
 

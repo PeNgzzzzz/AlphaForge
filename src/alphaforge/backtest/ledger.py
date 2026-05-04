@@ -33,6 +33,8 @@ def build_position_ledger(
     participation_notional: float | None = None,
     min_trade_weight: float | None = None,
     max_turnover: float | None = None,
+    turnover_budget: float | None = None,
+    turnover_budget_frequency: str = "monthly",
     borrow_fee_bps_column: str | None = None,
     min_position_weight: float = 0.0,
 ) -> pd.DataFrame:
@@ -63,6 +65,8 @@ def build_position_ledger(
         participation_notional=participation_notional,
         min_trade_weight=min_trade_weight,
         max_turnover=max_turnover,
+        turnover_budget=turnover_budget,
+        turnover_budget_frequency=turnover_budget_frequency,
     )
     panel = _attach_borrow_cost_fields(
         panel,
@@ -116,6 +120,10 @@ def build_position_ledger(
             "trade_limit_applied",
             "trade_clip_applied",
             "turnover_limit_applied",
+            "turnover_budget_period",
+            "turnover_budget_remaining_before",
+            "turnover_budget_remaining_after",
+            "turnover_budget_applied",
         ],
     ].copy()
     ledger = ledger.rename(
