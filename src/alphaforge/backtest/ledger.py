@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import numpy as np
 import pandas as pd
 
 from alphaforge.backtest.engine import (
@@ -12,6 +13,15 @@ from alphaforge.backtest.engine import (
 from alphaforge.common.validation import (
     normalize_non_negative_float as _common_non_negative_float,
 )
+
+_INVENTORY_SUMMARY_COLUMNS = [
+    "gross_exposure",
+    "net_exposure",
+    "short_exposure",
+    "holdings_count",
+    "target_holdings_count",
+    "target_effective_weight_gap",
+]
 
 
 def build_position_ledger(
@@ -164,6 +174,75 @@ def build_position_ledger(
     )
 
 
+def summarize_inventory_path(backtest: pd.DataFrame) -> pd.Series:
+    """Summarize a daily weight-level inventory path from backtest results."""
+    missing_columns = [
+        column
+        for column in _INVENTORY_SUMMARY_COLUMNS
+        if column not in backtest.columns
+    ]
+    if missing_columns:
+        joined_columns = ", ".join(missing_columns)
+        raise BacktestError(
+            "inventory path summary input is missing required columns: "
+            f"{joined_columns}."
+        )
+
+    periods = int(len(backtest))
+    if periods == 0:
+        return pd.Series(
+            {
+                "periods": 0,
+                "invested_periods": 0,
+                "invested_period_ratio": float("nan"),
+                "average_gross_exposure": float("nan"),
+                "peak_gross_exposure": float("nan"),
+                "average_abs_net_exposure": float("nan"),
+                "peak_abs_net_exposure": float("nan"),
+                "average_short_exposure": float("nan"),
+                "peak_short_exposure": float("nan"),
+                "average_holdings": float("nan"),
+                "peak_holdings": float("nan"),
+                "average_target_holdings": float("nan"),
+                "peak_target_holdings": float("nan"),
+                "average_target_effective_weight_gap": float("nan"),
+                "peak_target_effective_weight_gap": float("nan"),
+            }
+        )
+
+    numeric_columns = {
+        column: _require_inventory_numeric_series(backtest[column], column_name=column)
+        for column in _INVENTORY_SUMMARY_COLUMNS
+    }
+    gross_exposure = numeric_columns["gross_exposure"]
+    abs_net_exposure = numeric_columns["net_exposure"].abs()
+    short_exposure = numeric_columns["short_exposure"]
+    holdings_count = numeric_columns["holdings_count"]
+    target_holdings_count = numeric_columns["target_holdings_count"]
+    target_gap = numeric_columns["target_effective_weight_gap"]
+    invested_periods = int(gross_exposure.gt(0.0).sum())
+
+    return pd.Series(
+        {
+            "periods": periods,
+            "invested_periods": invested_periods,
+            "invested_period_ratio": invested_periods / periods,
+            "average_gross_exposure": float(gross_exposure.mean()),
+            "peak_gross_exposure": float(gross_exposure.max()),
+            "average_abs_net_exposure": float(abs_net_exposure.mean()),
+            "peak_abs_net_exposure": float(abs_net_exposure.max()),
+            "average_short_exposure": float(short_exposure.mean()),
+            "peak_short_exposure": float(short_exposure.max()),
+            "average_holdings": float(holdings_count.mean()),
+            "peak_holdings": float(holdings_count.max()),
+            "average_target_holdings": float(target_holdings_count.mean()),
+            "peak_target_holdings": float(target_holdings_count.max()),
+            "average_target_effective_weight_gap": float(target_gap.mean()),
+            "peak_target_effective_weight_gap": float(target_gap.max()),
+        }
+    )
+
+
 def _normalize_non_negative_float(value: float, *, parameter_name: str) -> float:
     """Validate non-negative float parameters."""
     return _common_non_negative_float(
@@ -187,3 +266,19 @@ def _classify_position_side(weight: pd.Series) -> pd.Series:
     side.loc[weight.gt(0.0)] = "long"
     side.loc[weight.lt(0.0)] = "short"
     return side
+
+
+def _require_inventory_numeric_series(
+    series: pd.Series,
+    *,
+    column_name: str,
+) -> pd.Series:
+    """Parse an inventory summary input column and reject missing values."""
+    parsed = pd.to_numeric(series, errors="coerce")
+    invalid_values = parsed.isna() | ~np.isfinite(parsed.astype(float))
+    if invalid_values.any():
+        raise BacktestError(
+            "inventory path summary input contains missing or invalid numeric "
+            f"values in '{column_name}'."
+        )
+    return parsed.astype(float)

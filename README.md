@@ -16,7 +16,7 @@ The project is built to be technically conservative, reproducible, and easy to e
 - Optional lagged universe filters for price, rolling volume, rolling dollar volume, listing history, required index membership, and explicit trading status.
 - Reusable price signals backed by inspectable factor definitions: momentum, mean reversion, and trend, with optional within-date transform definitions for winsorization, clipping, numeric exposure residualization, z-score, robust z-score, and rank normalization.
 - Long-only and long-short portfolio construction with equal-weight or score-weight normalization.
-- Conservative daily close-to-close backtesting with explicit signal delay, configurable close-to-close fill timing, rebalance frequency, explicit staggered rebalance cohorts, explicit weight-level partial rebalance fractions, explicit weight-level execution horizons, weight-level execution shortfall measures, trade cost attribution, transaction costs, liquidity-bucket slippage bps, market-impact cost approximations, short borrow costs from explicit annualized fee columns, explicit short availability flags, explicit tradability flags, turnover limits, period turnover budgets, participation caps, minimum trade clipping, target-weight order diagnostics, and a weight-based position ledger.
+- Conservative daily close-to-close backtesting with explicit signal delay, configurable close-to-close fill timing, rebalance frequency, explicit staggered rebalance cohorts, explicit weight-level partial rebalance fractions, explicit weight-level execution horizons, weight-level execution shortfall measures, trade cost attribution, weight-level inventory path summaries, transaction costs, liquidity-bucket slippage bps, market-impact cost approximations, short borrow costs from explicit annualized fee columns, explicit short availability flags, explicit tradability flags, turnover limits, period turnover budgets, participation caps, minimum trade clipping, target-weight order diagnostics, and a weight-based position ledger.
 - Performance, risk, and factor diagnostics, including benchmark-relative metrics, IC, rolling IC, quantile analysis, and coverage diagnostics.
 - Config-driven CLI workflows for validation, dataset building, backtesting, reporting, parameter sweeps, walk-forward evaluation, and experiment comparison.
 - Static report visualization, HTML report packaging, and lightweight artifact bundles.
@@ -129,6 +129,9 @@ The project is built to be technically conservative, reproducible, and easy to e
 - Daily trade cost attribution with commission, slippage, market-impact,
   borrow-cost, trading-cost totals, and realized trading-cost bps based on
   executed weight turnover
+- Weight-level inventory path summaries for invested periods, gross/net/short
+  exposure paths, holdings counts, target holdings, and target-effective weight
+  gaps
 - Target-weight order diagnostics with desired/executed weight deltas,
   rebalance-schedule skips, partial rebalance targets, execution-horizon
   slices, turnover- and budget-limited gaps, weight-level shortfall
@@ -683,7 +686,7 @@ Latest local validation for the current repository state:
 Result:
 
 ```text
-808 passed
+810 passed
 ```
 
 ## Limitations
@@ -718,6 +721,9 @@ Result:
   realized weight turnover; borrow cost is reported as a separate holding /
   financing component and the attribution is not broker TCA, venue analysis, or
   fill-level cost reconstruction
+- Inventory path summaries are daily weight-level exposure and holdings-count
+  summaries; they are not share-count inventory, cash accounting, tax-lot
+  tracking, broker position state, or fill-level holdings reconstruction
 - Row-level execution limits can use an explicit precomputed
   `max_trade_weight_column` or optional daily participation caps based on
   `close * volume * max_participation_rate / participation_notional`; the

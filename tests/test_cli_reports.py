@@ -56,6 +56,8 @@ def _minimal_report_context() -> dict[str, object]:
                 "turnover": [1.0, 0.0],
                 "gross_target_exposure": [1.0, 1.0],
                 "gross_exposure": [1.0, 1.0],
+                "net_exposure": [1.0, -0.5],
+                "short_exposure": [0.0, 0.75],
                 "target_holdings_count": [1.0, 1.0],
                 "holdings_count": [1.0, 1.0],
                 "target_effective_weight_gap": [0.0, 0.0],
@@ -139,6 +141,7 @@ def test_render_report_text_renders_sections_from_precomputed_context() -> None:
     assert "Data Summary" in report_text
     assert "Portfolio Constraints" in report_text
     assert "Execution Summary" in report_text
+    assert "Inventory Path Summary" in report_text
     assert "Base Rebalance Dates: 2/2" in report_text
     assert "Staggered Rebalance Skipped Dates: 1/2" in report_text
     assert "Partial Rebalance Applied Dates: 1/2" in report_text
@@ -160,6 +163,11 @@ def test_render_report_text_renders_sections_from_precomputed_context() -> None:
         "Transaction Cost Attribution: commission 62.50%, slippage 0.00%, "
         "market impact 12.50%, borrow 25.00%"
     ) in report_text
+    assert "Invested Periods: 2/2" in report_text
+    assert "Invested Period Ratio: 100.00%" in report_text
+    assert "Average Gross Exposure: 1.00" in report_text
+    assert "Average Absolute Net Exposure: 0.75" in report_text
+    assert "Peak Short Exposure: 0.75" in report_text
     assert "Total Market Impact Cost: 0.01%" in report_text
     assert "Total Borrow Cost: 0.02%" in report_text
     assert "Performance Summary" in report_text
@@ -364,6 +372,7 @@ def test_build_report_metadata_uses_precomputed_snapshots_and_context() -> None:
     assert metadata["dataset_feature_metadata"] == [{"column": "forward_return_1d"}]
     assert "Research Workflow" in metadata["report_sections"]
     assert "Portfolio Diversification Summary" in metadata["report_sections"]
+    assert "Inventory Path Summary" in metadata["report_sections"]
     assert "Benchmark Summary" not in metadata["report_sections"]
     assert metadata["data_summary"]["rows"] == 2
     assert round(metadata["execution_summary"]["total_trading_cost"], 10) == 0.0006
@@ -371,6 +380,8 @@ def test_build_report_metadata_uses_precomputed_snapshots_and_context() -> None:
         round(metadata["execution_summary"]["realized_trading_cost_bps"], 10) == 6.0
     )
     assert metadata["execution_summary"]["borrow_cost_share"] == 0.25
+    assert metadata["inventory_path_summary"]["invested_periods"] == 2
+    assert metadata["inventory_path_summary"]["average_abs_net_exposure"] == 0.75
     assert metadata["diagnostics_overview"]["top_bottom_quantile_spread"] == 0.03
     assert metadata["ic_decay_series"]["rows"][0]["date"] == "2024-01-02T00:00:00"
 
