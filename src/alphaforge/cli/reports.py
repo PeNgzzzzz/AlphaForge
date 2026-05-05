@@ -12,6 +12,7 @@ from alphaforge.analytics import (
     format_performance_summary,
     format_relative_performance_summary,
 )
+from alphaforge.backtest import summarize_inventory_path
 from alphaforge.cli.artifacts import write_text
 from alphaforge.cli.errors import WorkflowError
 from alphaforge.common import AlphaForgeConfig
@@ -33,6 +34,7 @@ __all__ = [
     "describe_diagnostics_overview",
     "describe_execution_configuration",
     "describe_execution_results",
+    "describe_inventory_path",
     "describe_fundamentals_configuration",
     "describe_fundamentals_data",
     "describe_market_data",
@@ -111,6 +113,7 @@ def build_report_metadata(
         ),
         "Execution Assumptions",
         "Execution Summary",
+        "Inventory Path Summary",
         "Performance Summary",
         (
             "Relative Performance Summary"
@@ -167,6 +170,9 @@ def build_report_metadata(
         ),
         "universe_summary": _summarize_universe_eligibility(context["dataset"]),
         "execution_summary": _summarize_execution_results(context["backtest"]),
+        "inventory_path_summary": _series_to_metadata_dict(
+            summarize_inventory_path(context["backtest"])
+        ),
         "performance_summary": _series_to_metadata_dict(context["performance_summary"]),
         "relative_performance_summary": (
             _series_to_metadata_dict(context["relative_performance_summary"])
@@ -298,6 +304,7 @@ def render_report_text(context: dict[str, Any], *, config: AlphaForgeConfig) -> 
         ),
         describe_execution_configuration(config),
         describe_execution_results(context["backtest"]),
+        describe_inventory_path(context["backtest"]),
         format_performance_summary(context["performance_summary"]),
         (
             format_relative_performance_summary(context["relative_performance_summary"])
@@ -1216,6 +1223,43 @@ def describe_execution_results(backtest: pd.DataFrame) -> str:
         f"Total Borrow Cost: {_format_percent_or_nan(summary['total_borrow_cost'])}",
         "Total Transaction Cost: "
         f"{_format_percent_or_nan(summary['total_transaction_cost'])}",
+    ]
+    return "\n".join(lines)
+
+
+def describe_inventory_path(backtest: pd.DataFrame) -> str:
+    """Render a concise weight-level inventory path summary."""
+    if backtest.empty:
+        return ""
+
+    summary = summarize_inventory_path(backtest)
+    lines = [
+        "Inventory Path Summary",
+        f"Invested Periods: {int(summary['invested_periods'])}/{int(summary['periods'])}",
+        "Invested Period Ratio: "
+        f"{_format_percent_or_nan(summary['invested_period_ratio'])}",
+        "Average Gross Exposure: "
+        f"{_format_number_or_nan(summary['average_gross_exposure'])}",
+        "Peak Gross Exposure: "
+        f"{_format_number_or_nan(summary['peak_gross_exposure'])}",
+        "Average Absolute Net Exposure: "
+        f"{_format_number_or_nan(summary['average_abs_net_exposure'])}",
+        "Peak Absolute Net Exposure: "
+        f"{_format_number_or_nan(summary['peak_abs_net_exposure'])}",
+        "Average Short Exposure: "
+        f"{_format_number_or_nan(summary['average_short_exposure'])}",
+        "Peak Short Exposure: "
+        f"{_format_number_or_nan(summary['peak_short_exposure'])}",
+        f"Average Holdings: {_format_number_or_nan(summary['average_holdings'])}",
+        f"Peak Holdings: {_format_number_or_nan(summary['peak_holdings'])}",
+        "Average Target Holdings: "
+        f"{_format_number_or_nan(summary['average_target_holdings'])}",
+        "Peak Target Holdings: "
+        f"{_format_number_or_nan(summary['peak_target_holdings'])}",
+        "Average Target-Effective Weight Gap: "
+        f"{_format_number_or_nan(summary['average_target_effective_weight_gap'])}",
+        "Peak Target-Effective Weight Gap: "
+        f"{_format_number_or_nan(summary['peak_target_effective_weight_gap'])}",
     ]
     return "\n".join(lines)
 

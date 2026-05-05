@@ -5,7 +5,11 @@ from __future__ import annotations
 import pandas as pd
 import pytest
 
-from alphaforge.backtest import BacktestError, build_position_ledger
+from alphaforge.backtest import (
+    BacktestError,
+    build_position_ledger,
+    summarize_inventory_path,
+)
 
 
 def test_build_position_ledger_applies_signal_delay_without_lookahead() -> None:
@@ -99,6 +103,58 @@ def test_build_position_ledger_exposes_turnover_limited_carry() -> None:
     )
     assert ledger["turnover_contribution"].tolist() == pytest.approx([0.5, 0.5])
     assert ledger["turnover_limit_applied"].tolist() == [True, False]
+
+
+def test_summarize_inventory_path_reports_weight_level_inventory_path() -> None:
+    """Inventory path summaries should describe daily exposure and holdings paths."""
+    backtest = pd.DataFrame(
+        {
+            "gross_exposure": [0.0, 1.2, 0.8],
+            "net_exposure": [0.0, 1.0, -0.2],
+            "short_exposure": [0.0, 0.0, 0.2],
+            "holdings_count": [0, 2, 3],
+            "target_holdings_count": [1, 2, 4],
+            "target_effective_weight_gap": [0.5, 0.2, 0.0],
+        }
+    )
+
+    summary = summarize_inventory_path(backtest)
+
+    assert summary["periods"] == 3
+    assert summary["invested_periods"] == 2
+    assert summary["invested_period_ratio"] == pytest.approx(2 / 3)
+    assert summary["average_gross_exposure"] == pytest.approx(2 / 3)
+    assert summary["peak_gross_exposure"] == pytest.approx(1.2)
+    assert summary["average_abs_net_exposure"] == pytest.approx(0.4)
+    assert summary["peak_abs_net_exposure"] == pytest.approx(1.0)
+    assert summary["average_short_exposure"] == pytest.approx(0.2 / 3)
+    assert summary["peak_short_exposure"] == pytest.approx(0.2)
+    assert summary["average_holdings"] == pytest.approx(5 / 3)
+    assert summary["peak_holdings"] == pytest.approx(3.0)
+    assert summary["average_target_holdings"] == pytest.approx(7 / 3)
+    assert summary["peak_target_holdings"] == pytest.approx(4.0)
+    assert summary["average_target_effective_weight_gap"] == pytest.approx(0.7 / 3)
+    assert summary["peak_target_effective_weight_gap"] == pytest.approx(0.5)
+
+
+def test_summarize_inventory_path_rejects_missing_or_invalid_columns() -> None:
+    """Inventory summaries should fail loudly on incomplete or malformed inputs."""
+    valid = pd.DataFrame(
+        {
+            "gross_exposure": [1.0],
+            "net_exposure": [1.0],
+            "short_exposure": [0.0],
+            "holdings_count": [1],
+            "target_holdings_count": [1],
+            "target_effective_weight_gap": [0.0],
+        }
+    )
+
+    with pytest.raises(BacktestError, match="missing required columns"):
+        summarize_inventory_path(valid.drop(columns=["short_exposure"]))
+
+    with pytest.raises(BacktestError, match="invalid numeric values"):
+        summarize_inventory_path(valid.assign(holdings_count=[float("inf")]))
 
 
 def test_build_position_ledger_exposes_turnover_budget_carry() -> None:
