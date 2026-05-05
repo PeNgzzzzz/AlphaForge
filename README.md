@@ -16,7 +16,7 @@ The project is built to be technically conservative, reproducible, and easy to e
 - Optional lagged universe filters for price, rolling volume, rolling dollar volume, listing history, required index membership, and explicit trading status.
 - Reusable price signals backed by inspectable factor definitions: momentum, mean reversion, and trend, with optional within-date transform definitions for winsorization, clipping, numeric exposure residualization, z-score, robust z-score, and rank normalization.
 - Long-only and long-short portfolio construction with equal-weight or score-weight normalization.
-- Conservative daily close-to-close backtesting with explicit signal delay, configurable close-to-close fill timing, rebalance frequency, explicit staggered rebalance cohorts, explicit weight-level partial rebalance fractions, explicit weight-level execution horizons, transaction costs, liquidity-bucket slippage bps, market-impact cost approximations, short borrow costs from explicit annualized fee columns, explicit short availability flags, explicit tradability flags, turnover limits, period turnover budgets, participation caps, minimum trade clipping, target-weight order diagnostics, and a weight-based position ledger.
+- Conservative daily close-to-close backtesting with explicit signal delay, configurable close-to-close fill timing, rebalance frequency, explicit staggered rebalance cohorts, explicit weight-level partial rebalance fractions, explicit weight-level execution horizons, weight-level execution shortfall measures, transaction costs, liquidity-bucket slippage bps, market-impact cost approximations, short borrow costs from explicit annualized fee columns, explicit short availability flags, explicit tradability flags, turnover limits, period turnover budgets, participation caps, minimum trade clipping, target-weight order diagnostics, and a weight-based position ledger.
 - Performance, risk, and factor diagnostics, including benchmark-relative metrics, IC, rolling IC, quantile analysis, and coverage diagnostics.
 - Config-driven CLI workflows for validation, dataset building, backtesting, reporting, parameter sweeps, walk-forward evaluation, and experiment comparison.
 - Static report visualization, HTML report packaging, and lightweight artifact bundles.
@@ -123,13 +123,17 @@ The project is built to be technically conservative, reproducible, and easy to e
 - Optional `min_trade_weight` to clip nonzero per-symbol trade-weight changes
   below a configured minimum execution threshold
 - Optional turnover caps and period turnover budgets with target vs realized execution diagnostics
+- Daily target-return, gross implementation shortfall, and net
+  implementation shortfall measures comparing fill-timing-adjusted target
+  weights with realized effective weights and costs
 - Target-weight order diagnostics with desired/executed weight deltas,
   rebalance-schedule skips, partial rebalance targets, execution-horizon
-  slices, turnover- and budget-limited gaps, and simple buy/sell side labels
+  slices, turnover- and budget-limited gaps, weight-level shortfall
+  contribution, and simple buy/sell side labels
 - Weight-based position ledger with starting/trade/ending weights, position
   return contribution, short borrow cost contribution, partial rebalance
   targets, execution-horizon state, turnover budget state, target gaps, and
-  simple long/short/flat labels
+  weight-level shortfall contribution, and simple long/short/flat labels
 
 ### Analytics and Visualization
 
@@ -676,7 +680,7 @@ Latest local validation for the current repository state:
 Result:
 
 ```text
-792 passed
+808 passed
 ```
 
 ## Limitations
@@ -703,6 +707,10 @@ Result:
 - `execution_horizon_periods` carries a rebalance target over multiple daily
   close-to-close periods at the weight level; it is not intraday participation,
   child-order scheduling, fill-price simulation, or broker order state
+- Implementation shortfall measures compare delayed target-weight returns with
+  realized effective-weight returns and transaction costs at the daily weight
+  level; they are not trade-level arrival-price shortfall, broker TCA, or
+  fill-level slippage attribution
 - Row-level execution limits can use an explicit precomputed
   `max_trade_weight_column` or optional daily participation caps based on
   `close * volume * max_participation_rate / participation_notional`; the

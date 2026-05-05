@@ -1188,6 +1188,11 @@ def describe_execution_results(backtest: pd.DataFrame) -> str:
         f"Average Realized Holdings: {summary['average_realized_holdings']:.2f}",
         "Average Target-Effective Weight Gap: "
         f"{summary['average_target_effective_weight_gap']:.2f}",
+        f"Total Target Return: {_format_percent_or_nan(summary['total_target_return'])}",
+        "Total Gross Implementation Shortfall: "
+        f"{_format_percent_or_nan(summary['total_gross_implementation_shortfall'])}",
+        "Total Net Implementation Shortfall: "
+        f"{_format_percent_or_nan(summary['total_net_implementation_shortfall'])}",
         f"Total Commission Cost: {_format_percent_or_nan(summary['total_commission_cost'])}",
         f"Total Slippage Cost: {_format_percent_or_nan(summary['total_slippage_cost'])}",
         "Total Market Impact Cost: "
@@ -1566,6 +1571,27 @@ def _summarize_execution_results(backtest: pd.DataFrame) -> dict[str, Any]:
         "average_realized_holdings": float(backtest["holdings_count"].mean()),
         "average_target_effective_weight_gap": float(
             backtest["target_effective_weight_gap"].mean()
+        ),
+        "total_target_return": float(
+            backtest.get("target_return", pd.Series(0.0, index=backtest.index)).sum()
+        ),
+        "total_gross_implementation_shortfall": float(
+            backtest.get(
+                "gross_implementation_shortfall",
+                pd.Series(0.0, index=backtest.index),
+            ).sum()
+        ),
+        "total_gross_implementation_shortfall_abs": float(
+            backtest.get(
+                "gross_implementation_shortfall_abs",
+                pd.Series(0.0, index=backtest.index),
+            ).sum()
+        ),
+        "total_net_implementation_shortfall": float(
+            backtest.get(
+                "net_implementation_shortfall",
+                pd.Series(0.0, index=backtest.index),
+            ).sum()
         ),
         "total_commission_cost": float(backtest["commission_cost"].sum()),
         "total_slippage_cost": float(backtest["slippage_cost"].sum()),

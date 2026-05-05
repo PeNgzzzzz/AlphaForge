@@ -99,6 +99,9 @@ def generate_target_weight_orders(
             "target_effective_weight_gap",
             "target_turnover_contribution",
             "turnover_contribution",
+            "target_return_contribution",
+            "gross_return_contribution",
+            "gross_implementation_shortfall_contribution",
             "is_base_rebalance_date",
             "is_rebalance_date",
             "short_availability_limit_applied",
@@ -127,6 +130,10 @@ def generate_target_weight_orders(
             "target_effective_weight_gap": "unfilled_order_weight",
             "target_turnover_contribution": "desired_turnover_contribution",
             "turnover_contribution": "realized_turnover_contribution",
+            "gross_return_contribution": "executed_return_contribution",
+            "gross_implementation_shortfall_contribution": (
+                "gross_implementation_shortfall"
+            ),
         }
     )
     orders["desired_order_side"] = _classify_order_side(

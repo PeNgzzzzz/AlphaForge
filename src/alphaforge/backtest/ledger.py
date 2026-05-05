@@ -106,7 +106,9 @@ def build_position_ledger(
             "weight_change",
             "effective_weight",
             "asset_return",
+            "target_return_contribution",
             "gross_return_contribution",
+            "gross_implementation_shortfall_contribution",
             "borrow_fee_bps",
             "short_exposure",
             "borrow_cost_contribution",
@@ -139,6 +141,9 @@ def build_position_ledger(
             "weight_change": "trade_weight",
             "effective_weight": "ending_weight",
             "gross_return_contribution": "position_return_contribution",
+            "gross_implementation_shortfall_contribution": (
+                "gross_implementation_shortfall"
+            ),
             "target_effective_weight_gap": "target_position_gap",
             "target_effective_weight_gap_abs": "target_position_gap_abs",
         }
