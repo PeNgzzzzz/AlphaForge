@@ -75,6 +75,9 @@ def prepare_daily_backtest_panel(
       participation limits, trade clipping, turnover limit, and optional period
       turnover budget
     - ``effective_weight`` on date ``t`` is the executed allocation used for return ``t``
+    - ``gross_implementation_shortfall`` compares the return from the
+      fill-timing-adjusted target weight to the realized gross return before
+      transaction and borrow costs
     """
     signal_delay = _normalize_positive_int(signal_delay, parameter_name="signal_delay")
     fill_timing = _normalize_fill_timing(fill_timing)
@@ -603,6 +606,15 @@ def prepare_daily_backtest_panel(
     panel["gross_return_contribution"] = (
         panel["effective_weight"] * panel["asset_return"].fillna(0.0)
     )
+    panel["target_return_contribution"] = (
+        panel["delayed_target_weight"] * panel["asset_return"].fillna(0.0)
+    )
+    panel["gross_implementation_shortfall_contribution"] = (
+        panel["target_return_contribution"] - panel["gross_return_contribution"]
+    )
+    panel["gross_implementation_shortfall_contribution_abs"] = panel[
+        "gross_implementation_shortfall_contribution"
+    ].abs()
 
     return panel
 
@@ -754,6 +766,15 @@ def run_daily_backtest(
         panel.groupby("date", sort=True)
         .agg(
             gross_return=("gross_return_contribution", "sum"),
+            target_return=("target_return_contribution", "sum"),
+            gross_implementation_shortfall=(
+                "gross_implementation_shortfall_contribution",
+                "sum",
+            ),
+            gross_implementation_shortfall_abs=(
+                "gross_implementation_shortfall_contribution_abs",
+                "sum",
+            ),
             target_turnover=("target_turnover_contribution", "sum"),
             turnover=("turnover_contribution", "sum"),
             commission_cost=("commission_cost_contribution", "sum"),
@@ -815,6 +836,9 @@ def run_daily_backtest(
         + daily["borrow_cost"]
     )
     daily["net_return"] = daily["gross_return"] - daily["transaction_cost"]
+    daily["net_implementation_shortfall"] = (
+        daily["target_return"] - daily["net_return"]
+    )
     daily["gross_nav"] = initial_nav * (1.0 + daily["gross_return"]).cumprod()
     daily["net_nav"] = initial_nav * (1.0 + daily["net_return"]).cumprod()
 

@@ -82,6 +82,13 @@ def test_generate_target_weight_orders_exposes_turnover_limited_orders() -> None
     assert orders["realized_turnover_contribution"].tolist() == pytest.approx(
         [0.5, 0.5]
     )
+    assert orders["target_return_contribution"].tolist() == pytest.approx([0.10, 0.10])
+    assert orders["executed_return_contribution"].tolist() == pytest.approx(
+        [0.05, 0.10]
+    )
+    assert orders["gross_implementation_shortfall"].tolist() == pytest.approx(
+        [0.05, 0.0]
+    )
     assert orders["turnover_limit_applied"].tolist() == [True, False]
 
 

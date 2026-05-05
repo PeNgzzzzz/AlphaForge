@@ -88,6 +88,15 @@ def test_build_position_ledger_exposes_turnover_limited_carry() -> None:
     assert ledger["trade_weight"].tolist() == pytest.approx([0.5, 0.5])
     assert ledger["ending_weight"].tolist() == pytest.approx([0.5, 1.0])
     assert ledger["target_position_gap"].tolist() == pytest.approx([0.5, 0.0])
+    assert ledger["target_return_contribution"].tolist() == pytest.approx(
+        [0.10, 0.10]
+    )
+    assert ledger["position_return_contribution"].tolist() == pytest.approx(
+        [0.05, 0.10]
+    )
+    assert ledger["gross_implementation_shortfall"].tolist() == pytest.approx(
+        [0.05, 0.0]
+    )
     assert ledger["turnover_contribution"].tolist() == pytest.approx([0.5, 0.5])
     assert ledger["turnover_limit_applied"].tolist() == [True, False]
 

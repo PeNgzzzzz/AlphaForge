@@ -87,6 +87,49 @@ def test_run_daily_backtest_charges_turnover_costs_on_entries_and_exits() -> Non
     assert fourth_day["transaction_cost"] == pytest.approx(0.001)
 
 
+def test_run_daily_backtest_reports_weight_level_implementation_shortfall() -> None:
+    """Shortfall should compare delayed target return with realized gross/net return."""
+    frame = _panel_with_weights(
+        [
+            ("2024-01-02", "AAPL", 100.0, 0.0),
+            ("2024-01-03", "AAPL", 110.0, 1.0),
+            ("2024-01-04", "AAPL", 121.0, 1.0),
+            ("2024-01-05", "AAPL", 133.1, 1.0),
+        ]
+    )
+
+    panel = prepare_daily_backtest_panel(frame, signal_delay=1, max_turnover=0.5)
+    results = run_daily_backtest(
+        frame,
+        signal_delay=1,
+        max_turnover=0.5,
+        transaction_cost_bps=10.0,
+    )
+
+    assert panel["target_return_contribution"].tolist() == pytest.approx(
+        [0.0, 0.0, 0.10, 0.10]
+    )
+    assert panel["gross_return_contribution"].tolist() == pytest.approx(
+        [0.0, 0.0, 0.05, 0.10]
+    )
+    assert panel["gross_implementation_shortfall_contribution"].tolist() == (
+        pytest.approx([0.0, 0.0, 0.05, 0.0])
+    )
+
+    third_day = results.loc[results["date"] == pd.Timestamp("2024-01-04")].iloc[0]
+    fourth_day = results.loc[results["date"] == pd.Timestamp("2024-01-05")].iloc[0]
+
+    assert third_day["target_return"] == pytest.approx(0.10)
+    assert third_day["gross_return"] == pytest.approx(0.05)
+    assert third_day["gross_implementation_shortfall"] == pytest.approx(0.05)
+    assert third_day["gross_implementation_shortfall_abs"] == pytest.approx(0.05)
+    assert third_day["transaction_cost"] == pytest.approx(0.0005)
+    assert third_day["net_implementation_shortfall"] == pytest.approx(0.0505)
+    assert fourth_day["target_return"] == pytest.approx(0.10)
+    assert fourth_day["gross_implementation_shortfall"] == pytest.approx(0.0)
+    assert fourth_day["net_implementation_shortfall"] == pytest.approx(0.0005)
+
+
 def test_prepare_daily_backtest_panel_supports_weekly_rebalance_frequency() -> None:
     """Weekly rebalancing should only update effective weights on weekly rebalance dates."""
     frame = _panel_with_weights(

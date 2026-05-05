@@ -59,6 +59,10 @@ def _minimal_report_context() -> dict[str, object]:
                 "target_holdings_count": [1.0, 1.0],
                 "holdings_count": [1.0, 1.0],
                 "target_effective_weight_gap": [0.0, 0.0],
+                "target_return": [0.02, 0.0],
+                "gross_implementation_shortfall": [0.003, 0.0],
+                "gross_implementation_shortfall_abs": [0.003, 0.0],
+                "net_implementation_shortfall": [0.0038, 0.0],
                 "commission_cost": [0.0005, 0.0],
                 "slippage_cost": [0.0, 0.0],
                 "market_impact_cost": [0.0001, 0.0],
@@ -139,6 +143,9 @@ def test_render_report_text_renders_sections_from_precomputed_context() -> None:
     assert "Tradability Limit Applied Dates: 1/2" in report_text
     assert "Buy Limit Applied Dates: 1/2" in report_text
     assert "Sell Limit Applied Dates: 1/2" in report_text
+    assert "Total Target Return: 2.00%" in report_text
+    assert "Total Gross Implementation Shortfall: 0.30%" in report_text
+    assert "Total Net Implementation Shortfall: 0.38%" in report_text
     assert "Total Market Impact Cost: 0.01%" in report_text
     assert "Total Borrow Cost: 0.02%" in report_text
     assert "Performance Summary" in report_text
