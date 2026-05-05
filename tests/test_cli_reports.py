@@ -67,6 +67,11 @@ def _minimal_report_context() -> dict[str, object]:
                 "slippage_cost": [0.0, 0.0],
                 "market_impact_cost": [0.0001, 0.0],
                 "borrow_cost": [0.0002, 0.0],
+                "trading_cost": [0.0006, 0.0],
+                "realized_commission_bps": [5.0, float("nan")],
+                "realized_slippage_bps": [0.0, float("nan")],
+                "realized_market_impact_bps": [1.0, float("nan")],
+                "realized_trading_cost_bps": [6.0, float("nan")],
                 "transaction_cost": [0.0008, 0.0],
             }
         ),
@@ -146,6 +151,15 @@ def test_render_report_text_renders_sections_from_precomputed_context() -> None:
     assert "Total Target Return: 2.00%" in report_text
     assert "Total Gross Implementation Shortfall: 0.30%" in report_text
     assert "Total Net Implementation Shortfall: 0.38%" in report_text
+    assert "Total Trading Cost: 0.06%" in report_text
+    assert "Realized Commission Bps: 5.00" in report_text
+    assert "Realized Slippage Bps: 0.00" in report_text
+    assert "Realized Market Impact Bps: 1.00" in report_text
+    assert "Realized Trading Cost Bps: 6.00" in report_text
+    assert (
+        "Transaction Cost Attribution: commission 62.50%, slippage 0.00%, "
+        "market impact 12.50%, borrow 25.00%"
+    ) in report_text
     assert "Total Market Impact Cost: 0.01%" in report_text
     assert "Total Borrow Cost: 0.02%" in report_text
     assert "Performance Summary" in report_text
@@ -352,6 +366,11 @@ def test_build_report_metadata_uses_precomputed_snapshots_and_context() -> None:
     assert "Portfolio Diversification Summary" in metadata["report_sections"]
     assert "Benchmark Summary" not in metadata["report_sections"]
     assert metadata["data_summary"]["rows"] == 2
+    assert round(metadata["execution_summary"]["total_trading_cost"], 10) == 0.0006
+    assert (
+        round(metadata["execution_summary"]["realized_trading_cost_bps"], 10) == 6.0
+    )
+    assert metadata["execution_summary"]["borrow_cost_share"] == 0.25
     assert metadata["diagnostics_overview"]["top_bottom_quantile_spread"] == 0.03
     assert metadata["ic_decay_series"]["rows"][0]["date"] == "2024-01-02T00:00:00"
 

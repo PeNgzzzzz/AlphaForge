@@ -835,6 +835,27 @@ def run_daily_backtest(
         + daily["market_impact_cost"]
         + daily["borrow_cost"]
     )
+    daily["trading_cost"] = (
+        daily["commission_cost"]
+        + daily["slippage_cost"]
+        + daily["market_impact_cost"]
+    )
+    daily["realized_commission_bps"] = _cost_bps_per_realized_turnover(
+        daily["commission_cost"],
+        daily["turnover"],
+    )
+    daily["realized_slippage_bps"] = _cost_bps_per_realized_turnover(
+        daily["slippage_cost"],
+        daily["turnover"],
+    )
+    daily["realized_market_impact_bps"] = _cost_bps_per_realized_turnover(
+        daily["market_impact_cost"],
+        daily["turnover"],
+    )
+    daily["realized_trading_cost_bps"] = _cost_bps_per_realized_turnover(
+        daily["trading_cost"],
+        daily["turnover"],
+    )
     daily["net_return"] = daily["gross_return"] - daily["transaction_cost"]
     daily["net_implementation_shortfall"] = (
         daily["target_return"] - daily["net_return"]
@@ -843,6 +864,23 @@ def run_daily_backtest(
     daily["net_nav"] = initial_nav * (1.0 + daily["net_return"]).cumprod()
 
     return daily
+
+
+def _cost_bps_per_realized_turnover(
+    cost: pd.Series,
+    turnover: pd.Series,
+) -> pd.Series:
+    """Convert realized weight-turnover costs to bps, leaving no-trade days missing."""
+    cost_values = cost.astype(float)
+    turnover_values = turnover.astype(float)
+    realized_bps = pd.Series(np.nan, index=cost.index, dtype="float64")
+    valid_turnover = turnover_values.gt(_TURNOVER_LIMIT_TOLERANCE)
+    realized_bps.loc[valid_turnover] = (
+        cost_values.loc[valid_turnover]
+        / turnover_values.loc[valid_turnover]
+        * 10_000.0
+    )
+    return realized_bps
 
 
 def _prepare_backtest_input(

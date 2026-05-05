@@ -166,6 +166,7 @@ def build_report_metadata(
             else None
         ),
         "universe_summary": _summarize_universe_eligibility(context["dataset"]),
+        "execution_summary": _summarize_execution_results(context["backtest"]),
         "performance_summary": _series_to_metadata_dict(context["performance_summary"]),
         "relative_performance_summary": (
             _series_to_metadata_dict(context["relative_performance_summary"])
@@ -1193,6 +1194,21 @@ def describe_execution_results(backtest: pd.DataFrame) -> str:
         f"{_format_percent_or_nan(summary['total_gross_implementation_shortfall'])}",
         "Total Net Implementation Shortfall: "
         f"{_format_percent_or_nan(summary['total_net_implementation_shortfall'])}",
+        f"Total Trading Cost: {_format_percent_or_nan(summary['total_trading_cost'])}",
+        "Realized Commission Bps: "
+        f"{_format_number_or_nan(summary['realized_commission_bps'])}",
+        "Realized Slippage Bps: "
+        f"{_format_number_or_nan(summary['realized_slippage_bps'])}",
+        "Realized Market Impact Bps: "
+        f"{_format_number_or_nan(summary['realized_market_impact_bps'])}",
+        "Realized Trading Cost Bps: "
+        f"{_format_number_or_nan(summary['realized_trading_cost_bps'])}",
+        "Transaction Cost Attribution: "
+        f"commission {_format_percent_or_nan(summary['commission_cost_share'])}, "
+        f"slippage {_format_percent_or_nan(summary['slippage_cost_share'])}, "
+        "market impact "
+        f"{_format_percent_or_nan(summary['market_impact_cost_share'])}, "
+        f"borrow {_format_percent_or_nan(summary['borrow_cost_share'])}",
         f"Total Commission Cost: {_format_percent_or_nan(summary['total_commission_cost'])}",
         f"Total Slippage Cost: {_format_percent_or_nan(summary['total_slippage_cost'])}",
         "Total Market Impact Cost: "
@@ -1459,6 +1475,23 @@ def _summarize_universe_eligibility(frame: pd.DataFrame | None) -> dict[str, Any
 
 def _summarize_execution_results(backtest: pd.DataFrame) -> dict[str, Any]:
     """Summarize realized execution behavior for reports and metadata."""
+    total_turnover = float(backtest["turnover"].sum())
+    total_commission_cost = float(backtest["commission_cost"].sum())
+    total_slippage_cost = float(backtest["slippage_cost"].sum())
+    total_market_impact_cost = float(
+        backtest.get(
+            "market_impact_cost",
+            pd.Series(0.0, index=backtest.index),
+        ).sum()
+    )
+    total_borrow_cost = float(
+        backtest.get("borrow_cost", pd.Series(0.0, index=backtest.index)).sum()
+    )
+    total_trading_cost = (
+        total_commission_cost + total_slippage_cost + total_market_impact_cost
+    )
+    total_transaction_cost = float(backtest["transaction_cost"].sum())
+
     return {
         "periods": int(len(backtest)),
         "base_rebalance_dates": int(
@@ -1593,19 +1626,56 @@ def _summarize_execution_results(backtest: pd.DataFrame) -> dict[str, Any]:
                 pd.Series(0.0, index=backtest.index),
             ).sum()
         ),
-        "total_commission_cost": float(backtest["commission_cost"].sum()),
-        "total_slippage_cost": float(backtest["slippage_cost"].sum()),
-        "total_market_impact_cost": float(
-            backtest.get(
-                "market_impact_cost",
-                pd.Series(0.0, index=backtest.index),
-            ).sum()
+        "total_trading_cost": total_trading_cost,
+        "realized_commission_bps": _cost_bps_per_turnover(
+            total_commission_cost,
+            total_turnover,
         ),
-        "total_borrow_cost": float(
-            backtest.get("borrow_cost", pd.Series(0.0, index=backtest.index)).sum()
+        "realized_slippage_bps": _cost_bps_per_turnover(
+            total_slippage_cost,
+            total_turnover,
         ),
-        "total_transaction_cost": float(backtest["transaction_cost"].sum()),
+        "realized_market_impact_bps": _cost_bps_per_turnover(
+            total_market_impact_cost,
+            total_turnover,
+        ),
+        "realized_trading_cost_bps": _cost_bps_per_turnover(
+            total_trading_cost,
+            total_turnover,
+        ),
+        "commission_cost_share": _cost_share(
+            total_commission_cost,
+            total_transaction_cost,
+        ),
+        "slippage_cost_share": _cost_share(
+            total_slippage_cost,
+            total_transaction_cost,
+        ),
+        "market_impact_cost_share": _cost_share(
+            total_market_impact_cost,
+            total_transaction_cost,
+        ),
+        "borrow_cost_share": _cost_share(total_borrow_cost, total_transaction_cost),
+        "total_commission_cost": total_commission_cost,
+        "total_slippage_cost": total_slippage_cost,
+        "total_market_impact_cost": total_market_impact_cost,
+        "total_borrow_cost": total_borrow_cost,
+        "total_transaction_cost": total_transaction_cost,
     }
+
+
+def _cost_bps_per_turnover(cost: float, turnover: float) -> float:
+    """Convert aggregate weight-turnover cost to realized bps."""
+    if turnover <= 0.0:
+        return float("nan")
+    return cost / turnover * 10_000.0
+
+
+def _cost_share(cost: float, total_cost: float) -> float:
+    """Return the component share of aggregate transaction cost."""
+    if total_cost <= 0.0:
+        return float("nan")
+    return cost / total_cost
 
 
 def _summarize_diagnostics_overview(
