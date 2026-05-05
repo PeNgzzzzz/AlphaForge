@@ -316,7 +316,16 @@ def test_run_daily_backtest_splits_commission_and_slippage_costs() -> None:
     assert third_day["turnover"] == pytest.approx(1.0)
     assert third_day["commission_cost"] == pytest.approx(0.0004)
     assert third_day["slippage_cost"] == pytest.approx(0.0006)
+    assert third_day["trading_cost"] == pytest.approx(0.001)
     assert third_day["transaction_cost"] == pytest.approx(0.001)
+    assert third_day["realized_commission_bps"] == pytest.approx(4.0)
+    assert third_day["realized_slippage_bps"] == pytest.approx(6.0)
+    assert third_day["realized_market_impact_bps"] == pytest.approx(0.0)
+    assert third_day["realized_trading_cost_bps"] == pytest.approx(10.0)
+
+    no_trade_day = results.loc[results["date"] == pd.Timestamp("2024-01-03")].iloc[0]
+    assert no_trade_day["turnover"] == pytest.approx(0.0)
+    assert pd.isna(no_trade_day["realized_trading_cost_bps"])
 
 
 def test_run_daily_backtest_supports_row_level_cost_bps_columns() -> None:
