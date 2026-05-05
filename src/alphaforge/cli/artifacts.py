@@ -18,8 +18,11 @@ __all__ = [
     "write_json",
     "write_artifact_bundle",
     "write_indexed_artifact_bundle",
+    "load_experiment_registry",
     "load_run_index",
 ]
+
+_EXPERIMENT_REGISTRY_SCHEMA_VERSION = 1
 
 
 def write_dataframe(frame: pd.DataFrame, path: str | Path) -> Path:
@@ -152,8 +155,39 @@ def write_indexed_artifact_bundle(
             artifact_paths=artifact_paths,
         ),
     )
+    registry_path = _append_experiment_registry(
+        root_dir / "registry.json",
+        _build_experiment_registry_run(
+            command_name=command_name,
+            metadata=enriched_metadata,
+            artifact_paths=artifact_paths,
+            experiment_root=root_dir,
+        ),
+    )
     artifact_paths["index_path"] = index_path
+    artifact_paths["registry_path"] = registry_path
     return artifact_paths
+
+
+def load_experiment_registry(experiment_root: str | Path) -> dict[str, Any]:
+    """Load and validate the structured experiment registry JSON."""
+    root_dir = Path(experiment_root)
+    if not root_dir.exists():
+        raise WorkflowError(f"Experiment root does not exist: {root_dir}")
+    if not root_dir.is_dir():
+        raise WorkflowError(f"Experiment root must be a directory: {root_dir}")
+
+    registry_path = root_dir / "registry.json"
+    if not registry_path.exists():
+        raise WorkflowError(
+            f"Experiment root does not contain registry.json: {registry_path}"
+        )
+    if not registry_path.is_file():
+        raise WorkflowError(f"Experiment registry path must be a file: {registry_path}")
+
+    registry = _load_experiment_registry_file(registry_path)
+    _validate_experiment_registry(registry, path=registry_path)
+    return registry
 
 
 def load_run_index(experiment_root: str | Path) -> pd.DataFrame:
@@ -250,6 +284,71 @@ def _build_run_index_row(
     }
 
 
+def _build_experiment_registry_run(
+    *,
+    command_name: str,
+    metadata: dict[str, Any],
+    artifact_paths: dict[str, Path],
+    experiment_root: Path,
+) -> dict[str, Any]:
+    """Build one structured registry record for an experiment run."""
+    overall_summary = metadata.get("overall_summary")
+    overall_cumulative_return = None
+    if isinstance(overall_summary, dict):
+        overall_cumulative_return = overall_summary.get("cumulative_return")
+
+    summary: dict[str, Any] = {
+        "row_count": metadata.get("row_count"),
+        "overall_cumulative_return": overall_cumulative_return,
+    }
+    for key in (
+        "overall_summary",
+        "best_candidate",
+        "fold_count",
+        "selected_parameter_values",
+        "selection_distribution",
+        "test_period_start",
+        "test_period_end",
+    ):
+        if key in metadata:
+            summary[key] = metadata[key]
+
+    return _make_json_safe(
+        {
+            "run_id": metadata.get("run_id", ""),
+            "created_at": metadata.get("created_at", ""),
+            "command": command_name,
+            "lineage": {
+                "config": metadata.get("config", ""),
+                "parameter": metadata.get("parameter", ""),
+                "values": _normalize_registry_values(metadata.get("values")),
+                "selection_metric": metadata.get("selection_metric", ""),
+                "train_periods": metadata.get("train_periods"),
+                "test_periods": metadata.get("test_periods"),
+            },
+            "summary": summary,
+            "artifacts": {
+                "artifact_dir": _path_relative_to_root(
+                    artifact_paths["artifact_dir"],
+                    root=experiment_root,
+                ),
+                "results_path": _path_relative_to_root(
+                    artifact_paths["results_path"],
+                    root=experiment_root,
+                ),
+                "report_path": _path_relative_to_root(
+                    artifact_paths["report_path"],
+                    root=experiment_root,
+                ),
+                "metadata_path": _path_relative_to_root(
+                    artifact_paths["metadata_path"],
+                    root=experiment_root,
+                ),
+            },
+        }
+    )
+
+
 def _append_run_index(path: Path, row: dict[str, Any]) -> Path:
     """Append one row to an experiment run index CSV."""
     if path.exists() and path.is_dir():
@@ -266,6 +365,119 @@ def _append_run_index(path: Path, row: dict[str, Any]) -> Path:
 
     write_dataframe(updated, path)
     return path
+
+
+def _append_experiment_registry(path: Path, run_record: dict[str, Any]) -> Path:
+    """Append one run record to the structured experiment registry JSON."""
+    if path.exists() and path.is_dir():
+        raise WorkflowError(
+            f"Experiment registry path must be a file path, not a directory: {path}"
+        )
+
+    if path.exists():
+        registry = _load_experiment_registry_file(path)
+        _validate_experiment_registry(registry, path=path)
+    else:
+        registry = {
+            "schema_version": _EXPERIMENT_REGISTRY_SCHEMA_VERSION,
+            "registry_type": "alphaforge_experiment_registry",
+            "created_at": run_record["created_at"],
+            "updated_at": run_record["created_at"],
+            "run_count": 0,
+            "commands": [],
+            "runs": [],
+        }
+
+    runs = registry["runs"]
+    existing_run_ids = {str(run["run_id"]) for run in runs}
+    run_id = str(run_record["run_id"])
+    if run_id in existing_run_ids:
+        raise WorkflowError(f"Experiment registry already contains run_id {run_id}.")
+
+    runs.append(run_record)
+    registry["run_count"] = len(runs)
+    registry["commands"] = sorted({str(run["command"]) for run in runs})
+    registry["updated_at"] = run_record["created_at"]
+
+    write_json(registry, path)
+    return path
+
+
+def _load_experiment_registry_file(path: Path) -> dict[str, Any]:
+    """Load an experiment registry JSON file from disk."""
+    try:
+        registry = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise WorkflowError(f"Failed to read experiment registry: {path}") from exc
+
+    if not isinstance(registry, dict):
+        raise WorkflowError(f"Experiment registry must be a JSON object: {path}")
+    return registry
+
+
+def _validate_experiment_registry(registry: dict[str, Any], *, path: Path) -> None:
+    """Validate the small structured experiment registry schema."""
+    if registry.get("schema_version") != _EXPERIMENT_REGISTRY_SCHEMA_VERSION:
+        raise WorkflowError(
+            "Experiment registry has unsupported schema_version: "
+            f"{registry.get('schema_version')!r}."
+        )
+
+    runs = registry.get("runs")
+    if not isinstance(runs, list):
+        raise WorkflowError(f"Experiment registry runs must be a list: {path}")
+    if not runs:
+        raise WorkflowError(f"Experiment registry does not contain any runs: {path}")
+
+    run_count = registry.get("run_count")
+    if run_count != len(runs):
+        raise WorkflowError(
+            "Experiment registry run_count does not match runs length: "
+            f"{run_count!r} != {len(runs)}."
+        )
+
+    seen_run_ids: set[str] = set()
+    for index, run in enumerate(runs):
+        if not isinstance(run, dict):
+            raise WorkflowError(
+                f"Experiment registry run at position {index} must be an object."
+            )
+        for key in ("run_id", "created_at", "command", "lineage", "summary", "artifacts"):
+            if key not in run:
+                raise WorkflowError(
+                    f"Experiment registry run at position {index} is missing {key}."
+                )
+        run_id = run["run_id"]
+        if not isinstance(run_id, str) or not run_id.strip():
+            raise WorkflowError(
+                f"Experiment registry run at position {index} has an invalid run_id."
+            )
+        if run_id in seen_run_ids:
+            raise WorkflowError(
+                f"Experiment registry contains duplicate run_id {run_id}."
+            )
+        seen_run_ids.add(run_id)
+
+
+def _normalize_registry_values(value: Any) -> list[Any]:
+    """Normalize candidate values into a JSON-friendly registry list."""
+    if isinstance(value, list):
+        return [_scalar_or_none(item) for item in value]
+    if isinstance(value, tuple):
+        return [_scalar_or_none(item) for item in value]
+    if value is None:
+        return []
+    if pd.isna(value):
+        return []
+    return [_scalar_or_none(value)]
+
+
+def _path_relative_to_root(path: Path, *, root: Path) -> str:
+    """Render artifact paths relative to the experiment root when possible."""
+    try:
+        return str(path.relative_to(root))
+    except ValueError:
+        return str(path)
 
 
 def _slugify(value: str) -> str:
