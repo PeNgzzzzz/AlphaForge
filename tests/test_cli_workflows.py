@@ -6031,6 +6031,14 @@ def test_sweep_signal_command_writes_indexed_experiment_run(
     assert runs_index.exists()
     indexed = pd.read_csv(runs_index)
     assert len(indexed) == 2
+    registry = json.loads(
+        (experiment_root / "registry.json").read_text(encoding="utf-8")
+    )
+    assert registry["run_count"] == 2
+    assert [run["command"] for run in registry["runs"]] == [
+        "sweep-signal",
+        "sweep-signal",
+    ]
     run_dirs = [path for path in experiment_root.iterdir() if path.is_dir()]
     assert len(run_dirs) == 2
     assert "Updated run index" in first_captured.out
