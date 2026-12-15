@@ -66,6 +66,9 @@ def validate_parameter_sweep_results(frame: pd.DataFrame) -> pd.DataFrame:
             column_name=column,
             source="parameter sweep results",
             error_factory=ParameterSweepError,
+            # Cash-only candidates have zero volatility and may have no valid IC pairs.
+            allow_missing=column in {"sharpe_ratio", "mean_ic", "ic_ir"},
+            require_finite=True,
             missing_values_are_invalid=True,
             verb="contain",
         )

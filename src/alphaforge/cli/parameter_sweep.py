@@ -15,6 +15,7 @@ from alphaforge.analytics import (
 )
 from alphaforge.cli.errors import WorkflowError
 from alphaforge.cli.pipeline import (
+    ExperimentInputs,
     add_signal_from_config,
     build_dataset_from_config,
     build_weights_from_config,
@@ -24,7 +25,7 @@ from alphaforge.cli.pipeline import (
 )
 from alphaforge.cli.report_context import validate_diagnostics_column
 from alphaforge.cli.research_metadata import (
-    build_research_context_metadata,
+    build_artifact_research_context,
     dataframe_records,
 )
 from alphaforge.cli.validation import normalize_positive_int
@@ -36,11 +37,12 @@ def run_signal_parameter_sweep(
     *,
     parameter_name: str,
     values: list[int],
+    inputs: ExperimentInputs | None = None,
 ) -> pd.DataFrame:
     """Run a simple signal parameter sweep against a fixed pipeline config."""
     portfolio_config = require_portfolio_config(config)
     candidate_values = normalize_sweep_values(values)
-    dataset = build_dataset_from_config(config)
+    dataset = inputs.for_config(config) if inputs is not None else build_dataset_from_config(config)
 
     rows = []
     for parameter_value in candidate_values:
@@ -91,6 +93,15 @@ def run_signal_parameter_sweep(
     return pd.DataFrame(rows)
 
 
+def rank_sweep_candidates(results: pd.DataFrame) -> pd.DataFrame:
+    """Rank in-sample candidates independently of CSV row order. Undefined scores sort last."""
+    return results.sort_values(
+        ["cumulative_return", "sharpe_ratio", "mean_ic", "parameter_value"],
+        ascending=[False, False, False, True],
+        kind="mergesort",
+    ).reset_index(drop=True)
+
+
 def build_sweep_artifact_metadata(
     config: AlphaForgeConfig,
     *,
@@ -98,13 +109,10 @@ def build_sweep_artifact_metadata(
     parameter_name: str,
     values: list[int],
     results: pd.DataFrame,
+    inputs: ExperimentInputs | None = None,
 ) -> dict[str, Any]:
     """Build enriched Stage 4 metadata for a sweep artifact bundle."""
-    ranked_results = results.sort_values(
-        ["cumulative_return", "sharpe_ratio", "mean_ic", "parameter_value"],
-        ascending=[False, False, False, True],
-        kind="mergesort",
-    ).reset_index(drop=True)
+    ranked_results = rank_sweep_candidates(results)
 
     return {
         "command": "sweep-signal",
@@ -112,7 +120,7 @@ def build_sweep_artifact_metadata(
         "parameter": parameter_name,
         "values": values,
         "row_count": int(len(results)),
-        "research_context": build_research_context_metadata(config),
+        "research_context": build_artifact_research_context(config, inputs=inputs),
         "best_candidate": (
             dataframe_records(ranked_results.head(1))[0]
             if not ranked_results.empty

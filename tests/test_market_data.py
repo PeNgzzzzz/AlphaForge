@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 
 import pandas as pd
@@ -44,6 +45,56 @@ from alphaforge.data import (
     validate_trading_status,
     validate_trading_calendar,
 )
+
+
+@pytest.mark.filterwarnings("error")
+@pytest.mark.parametrize(
+    "loader, column, fields",
+    [
+        (
+            load_ohlcv,
+            "close",
+            {
+                "symbol": "A", "date": "2024-01-02", "open": 0.1,
+                "low": 0.1, "high": 0.2, "volume": 100,
+            },
+        ),
+        (load_benchmark_returns, "benchmark_return", {"date": "2024-01-02"}),
+        (
+            load_shares_outstanding,
+            "shares_outstanding",
+            {"symbol": "A", "effective_date": "2024-01-02"},
+        ),
+        (
+            load_borrow_availability,
+            "borrow_fee_bps",
+            {"symbol": "A", "effective_date": "2024-01-02", "is_borrowable": True},
+        ),
+        (
+            load_corporate_actions,
+            "cash_amount",
+            {"symbol": "A", "ex_date": "2024-01-02", "action_type": "cash_dividend"},
+        ),
+        (
+            load_fundamentals,
+            "metric_value",
+            {
+                "symbol": "A", "period_end_date": "2023-12-31",
+                "release_date": "2024-01-02", "metric_name": "margin",
+            },
+        ),
+    ],
+)
+def test_csv_numeric_inputs_preserve_the_last_bit(
+    tmp_path: Path,
+    loader: Callable[[Path], pd.DataFrame],
+    column: str,
+    fields: dict[str, object],
+) -> None:
+    value = 0.10000000000000002
+    path = tmp_path / "input.csv"
+    pd.DataFrame([{**fields, column: value}]).to_csv(path, index=False)
+    assert loader(path).loc[0, column] == value
 
 
 def test_validate_ohlcv_sorts_and_normalizes_values() -> None:

@@ -51,8 +51,9 @@ def build_position_ledger(
 ) -> pd.DataFrame:
     """Build a weight-based position ledger from target portfolio weights.
 
-    The ledger is intentionally weight based. It does not model share counts,
-    fill prices, cash accounting, or intraday execution.
+    ``ending_weight`` equals ``starting_weight`` plus ``trade_weight`` before the
+    day's return. ``post_return_weight`` becomes the next day's starting weight.
+    The ledger does not model share counts, fill prices or intraday execution.
     """
     min_position_weight = _normalize_non_negative_float(
         min_position_weight,
@@ -115,6 +116,7 @@ def build_position_ledger(
             "max_trade_weight",
             "weight_change",
             "effective_weight",
+            "post_return_weight",
             "asset_return",
             "target_return_contribution",
             "gross_return_contribution",
@@ -145,7 +147,24 @@ def build_position_ledger(
             "turnover_budget_applied",
         ],
     ].copy()
-    ledger = ledger.rename(
+    ledger = label_position_rows(ledger)
+
+    active_mask = (
+        ledger["starting_weight"].abs().gt(min_position_weight)
+        | ledger["trade_weight"].abs().gt(min_position_weight)
+        | ledger["ending_weight"].abs().gt(min_position_weight)
+        | ledger["target_position_gap"].abs().gt(min_position_weight)
+    )
+    return (
+        ledger.loc[active_mask]
+        .sort_values(["date", "symbol"], kind="mergesort")
+        .reset_index(drop=True)
+    )
+
+
+def label_position_rows(rows: pd.DataFrame) -> pd.DataFrame:
+    """Give already executed panel rows the ledger's weight names and side labels."""
+    ledger = rows.rename(
         columns={
             "previous_effective_weight": "starting_weight",
             "weight_change": "trade_weight",
@@ -160,18 +179,7 @@ def build_position_ledger(
     )
     ledger["trade_side"] = _classify_trade_side(ledger["trade_weight"])
     ledger["position_side"] = _classify_position_side(ledger["ending_weight"])
-
-    active_mask = (
-        ledger["starting_weight"].abs().gt(min_position_weight)
-        | ledger["trade_weight"].abs().gt(min_position_weight)
-        | ledger["ending_weight"].abs().gt(min_position_weight)
-        | ledger["target_position_gap"].abs().gt(min_position_weight)
-    )
-    return (
-        ledger.loc[active_mask]
-        .sort_values(["date", "symbol"], kind="mergesort")
-        .reset_index(drop=True)
-    )
+    return ledger
 
 
 def summarize_inventory_path(backtest: pd.DataFrame) -> pd.Series:

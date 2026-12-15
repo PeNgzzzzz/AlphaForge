@@ -2,36 +2,49 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import Any
 
+import numpy as np
 import pandas as pd
 
 from alphaforge.analytics import (
+    ParameterStability,
     compute_ic_series,
+    compute_oos_attribution,
+    compute_oos_cost_sensitivity,
+    compute_parameter_stability,
     summarize_backtest,
     summarize_ic,
     summarize_signal_coverage,
 )
-from alphaforge.backtest import run_daily_backtest
+from alphaforge.analytics.walk_forward import summarize_walk_forward_benchmark
+from alphaforge.cli.data_loading import load_benchmark_returns_from_config, load_market_data_from_config
 from alphaforge.cli.errors import WorkflowError
 from alphaforge.cli.parameter_sweep import (
     normalize_sweep_values,
     replace_signal_parameter,
 )
 from alphaforge.cli.pipeline import (
+    ExperimentInputs,
     add_signal_from_config,
+    align_benchmark_to_backtest,
     build_dataset_from_config,
     build_weights_from_config,
+    require_backtest_config,
+    run_backtest_with_config,
 )
 from alphaforge.cli.report_context import validate_diagnostics_column
-from alphaforge.cli.research_metadata import build_research_context_metadata
+from alphaforge.cli.research_metadata import build_artifact_research_context
 from alphaforge.cli.validation import normalize_positive_int
+from alphaforge.cli.walk_forward_exports import attach_oos_benchmark, build_oos_tables
 from alphaforge.common import AlphaForgeConfig
 from alphaforge.common.validation import (
     normalize_choice_string as _common_choice_string,
 )
 
 __all__ = [
+    "WalkForwardResult",
     "build_walk_forward_artifact_metadata",
     "build_walk_forward_artifact_metadata_from_config",
     "build_walk_forward_folds",
@@ -40,8 +53,31 @@ __all__ = [
     "extract_walk_forward_selection_score",
     "normalize_walk_forward_selection_metric",
     "run_walk_forward_parameter_selection",
+    "run_walk_forward_with_details",
     "select_augmented_dates",
 ]
+
+
+@dataclass(frozen=True)
+class WalkForwardResult:
+    """Fold summaries and the daily, position and trade rows that produced them."""
+
+    fold_results: pd.DataFrame
+    overall_summary: pd.Series
+    oos_daily: pd.DataFrame
+    oos_positions: pd.DataFrame
+    oos_trades: pd.DataFrame
+    stability: ParameterStability | None = None
+
+    @property
+    def oos_attribution(self) -> pd.DataFrame:
+        """Link realized symbol contributions on demand, leaving selection unchanged."""
+        return compute_oos_attribution(self.oos_daily, self.oos_positions, self.oos_trades)
+
+    @property
+    def oos_cost_sensitivity(self) -> pd.DataFrame:
+        """Reprice the completed path with the default cost assumptions."""
+        return compute_oos_cost_sensitivity(self.oos_daily)
 
 
 def build_walk_forward_artifact_metadata(
@@ -113,6 +149,7 @@ def build_walk_forward_artifact_metadata_from_config(
     selection_metric: str,
     fold_results: pd.DataFrame,
     overall_summary: pd.Series,
+    inputs: ExperimentInputs | None = None,
 ) -> dict[str, Any]:
     """Build enriched Stage 4 metadata for a walk-forward artifact bundle."""
     return build_walk_forward_artifact_metadata(
@@ -124,7 +161,7 @@ def build_walk_forward_artifact_metadata_from_config(
         selection_metric=selection_metric,
         fold_results=fold_results,
         overall_summary=overall_summary,
-        research_context=build_research_context_metadata(config),
+        research_context=build_artifact_research_context(config, inputs=inputs),
     )
 
 
@@ -137,8 +174,32 @@ def run_walk_forward_parameter_selection(
     test_periods: int,
     selection_metric: str = "cumulative_return",
 ) -> tuple[pd.DataFrame, pd.Series]:
-    """Run a rolling walk-forward evaluation with in-sample parameter selection."""
-    _require_backtest_config(config)
+    """Return the original pair of fold results and overall performance."""
+    result = run_walk_forward_with_details(
+        config,
+        parameter_name=parameter_name,
+        values=values,
+        train_periods=train_periods,
+        test_periods=test_periods,
+        selection_metric=selection_metric,
+        include_stability=False,
+    )
+    return result.fold_results, result.overall_summary
+
+
+def run_walk_forward_with_details(
+    config: AlphaForgeConfig,
+    *,
+    parameter_name: str,
+    values: list[int],
+    train_periods: int,
+    test_periods: int,
+    selection_metric: str = "cumulative_return",
+    include_stability: bool = True,
+    inputs: ExperimentInputs | None = None,
+) -> WalkForwardResult:
+    """Execute the selected portfolio, then optionally replay each fixed parameter."""
+    backtest_config = require_backtest_config(config)
     candidate_values = normalize_sweep_values(values)
     train_periods = normalize_positive_int(
         train_periods,
@@ -150,7 +211,20 @@ def run_walk_forward_parameter_selection(
     )
     selection_metric = normalize_walk_forward_selection_metric(selection_metric)
 
-    dataset = build_dataset_from_config(config)
+    if inputs is not None:
+        dataset = inputs.for_config(config)
+        market_data = inputs.market_data
+        benchmark = inputs.benchmark_data
+    else:
+        market_data = load_market_data_from_config(config)
+        benchmark = load_benchmark_returns_from_config(config) if config.benchmark else None
+    if benchmark is not None:
+        # Check the full input calendar before OOS slicing, including any unfinished tail.
+        benchmark = align_benchmark_to_backtest(market_data[["date"]].drop_duplicates(), benchmark)
+    if inputs is None:
+        dataset = build_dataset_from_config(
+            config, market_data=market_data, benchmark_returns=benchmark,
+        )
     unique_dates = extract_unique_dates(dataset)
     folds = build_walk_forward_folds(
         unique_dates,
@@ -181,8 +255,9 @@ def run_walk_forward_parameter_selection(
             }
         )
 
-    fold_rows = []
-    oos_backtests: list[pd.DataFrame] = []
+    fold_rows: list[dict[str, Any]] = []
+    candidate_rows: list[dict[str, Any]] = []
+    selected_candidates: list[dict[str, Any]] = []
     for fold_index, fold in enumerate(folds, start=1):
         best_candidate = None
         best_score = float("-inf")
@@ -200,23 +275,32 @@ def run_walk_forward_parameter_selection(
                 train_evaluation,
                 selection_metric=selection_metric,
             )
+            if include_stability:
+                if (train_evaluation["backtest"]["net_return"] <= -1).any():
+                    raise WorkflowError(
+                        f"Non-positive daily growth in training fold {fold_index} "
+                        f"for {parameter_name}={candidate['parameter_value']}."
+                    )
+                performance = train_evaluation["performance_summary"]
+                candidate_rows.append({
+                    "fold_index": fold_index,
+                    "parameter_value": candidate["parameter_value"],
+                    "train_cumulative_return": performance["cumulative_return"],
+                    "train_sharpe_ratio": performance["sharpe_ratio"],
+                    "train_mean_ic": train_evaluation["ic_summary"]["mean_ic"],
+                })
             if candidate_score > best_score:
                 best_candidate = candidate
                 best_score = candidate_score
                 best_train_evaluation = train_evaluation
 
         if best_candidate is None or best_train_evaluation is None:
-            raise WorkflowError("walk-forward selection could not choose a valid candidate.")
+            raise WorkflowError(
+                f"walk-forward fold {fold_index} has no valid training {selection_metric} "
+                "for any candidate. Check the training window and signal history."
+            )
 
-        test_evaluation = evaluate_walk_forward_slice(
-            signaled=best_candidate["signaled"],
-            weighted=best_candidate["weighted"],
-            signal_column=best_candidate["signal_column"],
-            config=config,
-            evaluation_dates=fold["test_dates"],
-        )
-        oos_backtests.append(test_evaluation["backtest"])
-
+        selected_candidates.append(best_candidate)
         fold_rows.append(
             {
                 "fold_index": float(fold_index),
@@ -233,28 +317,162 @@ def run_walk_forward_parameter_selection(
                     "cumulative_return"
                 ],
                 "train_mean_ic": best_train_evaluation["ic_summary"]["mean_ic"],
-                "test_cumulative_return": test_evaluation["performance_summary"][
-                    "cumulative_return"
-                ],
-                "test_max_drawdown": test_evaluation["performance_summary"][
-                    "max_drawdown"
-                ],
-                "test_sharpe_ratio": test_evaluation["performance_summary"][
-                    "sharpe_ratio"
-                ],
-                "test_mean_ic": test_evaluation["ic_summary"]["mean_ic"],
-                "test_joint_coverage_ratio": test_evaluation["coverage_summary"][
-                    "joint_coverage_ratio"
-                ],
             }
         )
 
-    combined_oos_backtest = pd.concat(oos_backtests, ignore_index=True).sort_values(
-        "date",
-        kind="mergesort",
+    oos_backtest, positions, trades = _run_out_of_sample_backtest(
+        config, folds=folds, selected_candidates=selected_candidates, parameter_name=parameter_name,
     )
-    overall_summary = summarize_backtest(combined_oos_backtest.reset_index(drop=True))
-    return pd.DataFrame(fold_rows), overall_summary
+    if benchmark is not None:
+        # Compound only completed OOS returns. The first one already spans the
+        # final training close to the first test close, even when still in cash.
+        test_benchmark = benchmark.loc[benchmark["date"].isin(oos_backtest["date"])]
+        oos_backtest = attach_oos_benchmark(
+            oos_backtest, test_benchmark, initial_nav=backtest_config.initial_nav
+        )
+    for row, fold, winner in zip(fold_rows, folds, selected_candidates, strict=True):
+        test = _summarize_walk_forward_slice(
+            signaled=winner["signaled"],
+            signal_column=winner["signal_column"],
+            config=config,
+            evaluation_dates=fold["test_dates"],
+            backtest=oos_backtest,
+        )
+        performance = test["performance_summary"]
+        row.update(
+            {
+                "test_cumulative_return": performance["cumulative_return"],
+                "test_max_drawdown": performance["max_drawdown"],
+                "test_sharpe_ratio": performance["sharpe_ratio"],
+                "test_mean_ic": test["ic_summary"]["mean_ic"],
+                "test_joint_coverage_ratio": test["coverage_summary"][
+                    "joint_coverage_ratio"
+                ],
+                "test_total_turnover": performance["total_turnover"],
+                "test_transaction_cost": test["backtest"]["transaction_cost"].sum(),
+            }
+        )
+        if benchmark is not None:
+            relative = summarize_walk_forward_benchmark(test["backtest"])
+            row.update({f"test_{key}": value for key, value in relative.items()})
+
+    overall_summary = summarize_backtest(oos_backtest)
+    overall_summary["total_transaction_cost"] = oos_backtest["transaction_cost"].sum()
+    if benchmark is not None:
+        for key, value in summarize_walk_forward_benchmark(oos_backtest).items():
+            overall_summary[key] = value
+    fold_results = pd.DataFrame(fold_rows)
+    stability = None
+    if include_stability:
+        # Finish every decision and the realized portfolio before any fixed
+        # candidate's test returns are computed. These paths never feed training.
+        fixed = _fixed_candidate_folds(config, candidates, folds, parameter_name, oos_backtest)
+        evidence = pd.DataFrame(candidate_rows).merge(
+            fixed, on=["fold_index", "parameter_value"], validate="one_to_one"
+        )
+        stability = compute_parameter_stability(
+            fold_results, evidence, values=candidate_values,
+            train_periods=train_periods, test_periods=test_periods,
+        )
+    return WalkForwardResult(
+        fold_results=fold_results,
+        overall_summary=overall_summary,
+        oos_daily=oos_backtest,
+        oos_positions=positions,
+        oos_trades=trades,
+        stability=stability,
+    )
+
+
+def _run_out_of_sample_backtest(
+    config: AlphaForgeConfig,
+    *,
+    folds: list[dict[str, list[pd.Timestamp]]],
+    selected_candidates: list[dict[str, Any]],
+    parameter_name: str,
+) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+    """Build the realized ledgers, releasing the full panel before fixed-path replays."""
+    targets, calendar = _oos_inputs(folds, selected_candidates, parameter_name)
+    daily, panel = run_backtest_with_config(targets, config=config, return_panel=True)
+    return build_oos_tables(daily, panel, calendar=calendar, backtest=require_backtest_config(config))
+
+
+def _oos_inputs(
+    folds: list[dict[str, list[pd.Timestamp]]],
+    selected_candidates: list[dict[str, Any]],
+    parameter_name: str,
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Start from cash, switching targets only after each training close."""
+    first_decision = folds[0]["train_dates"][-1]
+    last_close = folds[-1]["test_dates"][-1]
+    prices = selected_candidates[0]["weighted"]
+
+    # Preserve calendar phase and price/volume history without taking hypothetical
+    # training positions or spending any of the OOS turnover budget.
+    warmup = prices.loc[prices["date"] < first_decision].assign(portfolio_weight=0.0)
+    parts = [warmup]
+    calendar = []
+    for index, (fold, winner) in enumerate(
+        zip(folds, selected_candidates, strict=True), start=1
+    ):
+        weighted = winner["weighted"]
+        # The final test close is the next decision date. Let the engine delay
+        # these targets so an earlier winner's pending trades can cross the split.
+        decisions = [fold["train_dates"][-1], *fold["test_dates"][:-1]]
+        parts.append(weighted.loc[weighted["date"].isin(decisions)])
+        calendar.append(
+            pd.DataFrame(
+                {
+                    "date": fold["test_dates"],
+                    "decision_date": decisions,
+                    "fold_index": index,
+                    "parameter_name": parameter_name,
+                    "selected_parameter_value": winner["parameter_value"],
+                    "signal_column": winner["signal_column"],
+                }
+            )
+        )
+    # The final mark is needed to earn the last return. No exit is forced.
+    parts.append(prices.loc[prices["date"] == last_close].assign(portfolio_weight=0.0))
+    return pd.concat(parts, ignore_index=True), pd.concat(calendar, ignore_index=True)
+
+
+def _fixed_candidate_folds(
+    config: AlphaForgeConfig,
+    candidates: list[dict[str, Any]],
+    folds: list[dict[str, list[pd.Timestamp]]],
+    parameter_name: str,
+    realized: pd.DataFrame,
+) -> pd.DataFrame:
+    """Run each fixed parameter once, preserving its own inventory and fee history."""
+    results = []
+    metrics = ["net_return", "turnover", "transaction_cost"]
+    for candidate in candidates:
+        value = candidate["parameter_value"]
+        if realized["selected_parameter_value"].eq(value).all():
+            path = realized[["date", "fold_index", *metrics]]
+        else:
+            targets, calendar = _oos_inputs(folds, [candidate] * len(folds), parameter_name)
+            daily = run_backtest_with_config(targets, config=config)
+            path = calendar[["date", "fold_index"]].merge(
+                daily[["date", *metrics]], on="date", validate="one_to_one"
+            )
+        # Grouped products and sums would otherwise silently skip missing values.
+        if (
+            not path["date"].equals(realized["date"])
+            or not np.isfinite(path[metrics]).all().all()
+            or (path["net_return"] <= -1).any()
+        ):
+            raise WorkflowError(f"Invalid fixed-parameter OOS path for {parameter_name}={value}.")
+        totals = path.assign(growth=1 + path["net_return"]).groupby("fold_index").agg(
+            fixed_test_cumulative_return=("growth", "prod"),
+            fixed_test_total_turnover=("turnover", "sum"),
+            fixed_test_transaction_cost=("transaction_cost", "sum"),
+        )
+        totals["fixed_test_cumulative_return"] -= 1
+        totals["parameter_value"] = value
+        results.append(totals.reset_index())
+    return pd.concat(results, ignore_index=True)
 
 
 def evaluate_walk_forward_slice(
@@ -265,11 +483,11 @@ def evaluate_walk_forward_slice(
     config: AlphaForgeConfig,
     evaluation_dates: list[pd.Timestamp],
 ) -> dict[str, object]:
-    """Evaluate one date slice from a precomputed candidate panel."""
+    """Replay one candidate's history for standalone evaluation or training."""
     if not evaluation_dates:
         raise WorkflowError("walk-forward evaluation dates must not be empty.")
 
-    backtest_config = _require_backtest_config(config)
+    backtest_config = require_backtest_config(config)
 
     fill_delay_periods = 1 if backtest_config.fill_timing == "next_close" else 0
     history_periods: int | None = (
@@ -298,7 +516,25 @@ def evaluate_walk_forward_slice(
         history_periods=history_periods,
     )
     weighted_slice = weighted.loc[weighted["date"].isin(augmented_dates)].copy()
-    backtest = _run_backtest_with_config(weighted_slice, config=config)
+    backtest = run_backtest_with_config(weighted_slice, config=config)
+    return _summarize_walk_forward_slice(
+        signaled=signaled,
+        signal_column=signal_column,
+        config=config,
+        evaluation_dates=evaluation_dates,
+        backtest=backtest,
+    )
+
+
+def _summarize_walk_forward_slice(
+    *,
+    signaled: pd.DataFrame,
+    signal_column: str,
+    config: AlphaForgeConfig,
+    evaluation_dates: list[pd.Timestamp],
+    backtest: pd.DataFrame,
+) -> dict[str, object]:
+    """Score realized path rows and diagnostics bounded by this slice's cutoff."""
     filtered_backtest = (
         backtest.loc[backtest["date"].isin(evaluation_dates)]
         .sort_values("date", kind="mergesort")
@@ -307,10 +543,11 @@ def evaluate_walk_forward_slice(
     if filtered_backtest.empty:
         raise WorkflowError("walk-forward backtest evaluation produced no rows.")
 
-    diagnostics_slice = (
-        signaled.loc[signaled["date"].isin(evaluation_dates)]
-        .sort_values(["date", "symbol"], kind="mergesort")
-        .reset_index(drop=True)
+    diagnostics_slice = _slice_diagnostics(
+        signaled,
+        signal_column=signal_column,
+        config=config,
+        evaluation_dates=evaluation_dates,
     )
     ic_series = compute_ic_series(
         diagnostics_slice,
@@ -330,6 +567,35 @@ def evaluate_walk_forward_slice(
             forward_return_column=config.diagnostics.forward_return_column,
         ),
     }
+
+
+def _slice_diagnostics(
+    signaled: pd.DataFrame,
+    *,
+    signal_column: str,
+    config: AlphaForgeConfig,
+    evaluation_dates: list[pd.Timestamp],
+) -> pd.DataFrame:
+    """Mask forward returns whose final close is outside the evaluation window."""
+    label = config.diagnostics.forward_return_column
+    horizons = {
+        f"forward_return_{horizon}d": horizon for horizon in config.dataset.forward_horizons
+    }
+    if label not in horizons:
+        raise WorkflowError(
+            "walk-forward diagnostics.forward_return_column must be a forward "
+            f"return generated by dataset.forward_horizons, got {label!r}."
+        )
+
+    window = signaled.loc[
+        signaled["date"].between(evaluation_dates[0], evaluation_dates[-1]),
+        ["date", "symbol", signal_column, label],
+    ].sort_values(["date", "symbol"], kind="mergesort")
+    # Mirror the per-symbol shift used to build labels, but stop at the fold
+    # boundary. A missing endpoint can occur earlier for a symbol with gaps.
+    label_end = window.groupby("symbol", sort=False)["date"].shift(-horizons[label])
+    window[label] = window[label].where(label_end.notna())
+    return window.loc[window["date"].isin(evaluation_dates)]
 
 
 def extract_walk_forward_selection_score(
@@ -436,61 +702,6 @@ def select_augmented_dates(
     else:
         augmented_start = max(0, start_index - history_periods)
     return all_dates[augmented_start : end_index + 1]
-
-
-def _run_backtest_with_config(
-    frame: pd.DataFrame,
-    *,
-    config: AlphaForgeConfig,
-) -> pd.DataFrame:
-    """Run the shared backtest workflow using config-driven execution settings."""
-    backtest_config = _require_backtest_config(config)
-    return run_daily_backtest(
-        frame,
-        signal_delay=backtest_config.signal_delay,
-        fill_timing=backtest_config.fill_timing,
-        rebalance_frequency=backtest_config.rebalance_frequency,
-        rebalance_stagger_column=backtest_config.rebalance_stagger_column,
-        rebalance_stagger_count=backtest_config.rebalance_stagger_count,
-        partial_rebalance_fraction=backtest_config.partial_rebalance_fraction,
-        transaction_cost_bps=backtest_config.transaction_cost_bps,
-        commission_bps=backtest_config.commission_bps,
-        slippage_bps=backtest_config.slippage_bps,
-        commission_bps_column=backtest_config.commission_bps_column,
-        slippage_bps_column=backtest_config.slippage_bps_column,
-        liquidity_bucket_column=backtest_config.liquidity_bucket_column,
-        slippage_bps_by_liquidity_bucket={
-            entry.bucket: entry.slippage_bps
-            for entry in backtest_config.slippage_bps_by_liquidity_bucket
-        }
-        or None,
-        market_impact_bps_per_turnover=(
-            backtest_config.market_impact_bps_per_turnover
-        ),
-        borrow_fee_bps_column=backtest_config.borrow_fee_bps_column,
-        shortable_column=backtest_config.shortable_column,
-        tradable_column=backtest_config.tradable_column,
-        can_buy_column=backtest_config.can_buy_column,
-        can_sell_column=backtest_config.can_sell_column,
-        max_trade_weight_column=backtest_config.max_trade_weight_column,
-        max_participation_rate=backtest_config.max_participation_rate,
-        participation_notional=backtest_config.participation_notional,
-        min_trade_weight=backtest_config.min_trade_weight,
-        execution_horizon_periods=backtest_config.execution_horizon_periods,
-        max_turnover=backtest_config.max_turnover,
-        turnover_budget=backtest_config.turnover_budget,
-        turnover_budget_frequency=backtest_config.turnover_budget_frequency,
-        initial_nav=backtest_config.initial_nav,
-    )
-
-
-def _require_backtest_config(config: AlphaForgeConfig):
-    """Require a backtest section for backtest-dependent helpers."""
-    if config.backtest is None:
-        raise WorkflowError(
-            "The config must include a [backtest] section for this command."
-        )
-    return config.backtest
 
 
 def _series_to_metadata_dict(summary: pd.Series) -> dict[str, Any]:

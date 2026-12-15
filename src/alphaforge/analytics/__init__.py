@@ -1,5 +1,7 @@
 """Analytics utilities for AlphaForge."""
 
+from alphaforge.analytics.attribution import compute_oos_attribution, summarize_oos_attribution
+from alphaforge.analytics.cost_sensitivity import CostShocks, compute_oos_cost_sensitivity
 from alphaforge.analytics.factor_diagnostics import (
     FactorDiagnosticsError,
     compute_grouped_ic_series,
@@ -19,6 +21,7 @@ from alphaforge.analytics.factor_diagnostics import (
     summarize_signal_coverage,
     summarize_signal_coverage_by_group,
 )
+from alphaforge.analytics.parameter_stability import ParameterStability, compute_parameter_stability
 from alphaforge.analytics.parameter_sweep import (
     ParameterSweepError,
     format_parameter_sweep_results,
@@ -56,11 +59,15 @@ from alphaforge.analytics.visualization import (
     save_quantile_bucket_chart,
     save_quantile_spread_chart,
     save_rolling_benchmark_risk_chart,
+    save_walk_forward_comparison_chart,
+    save_walk_forward_oos_chart,
 )
 
 __all__ = [
     "AnalyticsError",
+    "CostShocks",
     "FactorDiagnosticsError",
+    "ParameterStability",
     "ParameterSweepError",
     "VisualizationError",
     "WalkForwardError",
@@ -68,6 +75,9 @@ __all__ = [
     "compute_ic_decay_series",
     "compute_ic_decay_summary",
     "compute_ic_series",
+    "compute_oos_attribution",
+    "compute_oos_cost_sensitivity",
+    "compute_parameter_stability",
     "compute_quantile_bucket_returns",
     "compute_quantile_cumulative_returns",
     "compute_quantile_spread_series",
@@ -80,11 +90,13 @@ __all__ = [
     "format_relative_performance_summary",
     "format_walk_forward_report",
     "save_compare_summary_chart",
+    "save_walk_forward_comparison_chart",
     "summarize_ic",
     "summarize_grouped_ic",
     "summarize_quantile_spread_stability",
     "summarize_rolling_ic",
     "summarize_backtest",
+    "summarize_oos_attribution",
     "summarize_relative_performance",
     "summarize_signal_coverage",
     "summarize_signal_coverage_by_group",
@@ -104,6 +116,7 @@ __all__ = [
     "save_quantile_bucket_chart",
     "save_quantile_spread_chart",
     "save_rolling_benchmark_risk_chart",
+    "save_walk_forward_oos_chart",
     "validate_parameter_sweep_results",
     "validate_walk_forward_results",
 ]

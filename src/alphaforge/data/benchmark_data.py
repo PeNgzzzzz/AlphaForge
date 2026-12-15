@@ -7,6 +7,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from alphaforge.common.csv_io import read_csv_round_trip
 from alphaforge.data._validation import (
     DataValidationError,
     PathLike,
@@ -27,7 +28,7 @@ def load_benchmark_returns(
     suffix = file_path.suffix.lower()
 
     if suffix == ".csv":
-        frame = pd.read_csv(file_path)
+        frame = read_csv_round_trip(file_path)
     elif suffix == ".parquet":
         frame = pd.read_parquet(file_path)
     else:

@@ -88,8 +88,9 @@ def test_build_position_ledger_exposes_turnover_limited_carry() -> None:
         pd.Timestamp("2024-01-04"),
         pd.Timestamp("2024-01-05"),
     ]
-    assert ledger["starting_weight"].tolist() == pytest.approx([0.0, 0.5])
-    assert ledger["trade_weight"].tolist() == pytest.approx([0.5, 0.5])
+    assert ledger["starting_weight"].tolist() == pytest.approx([0.0, 0.55 / 1.05])
+    assert ledger["post_return_weight"].tolist() == pytest.approx([0.55 / 1.05, 1.0])
+    assert ledger["trade_weight"].tolist() == pytest.approx([0.5, 0.50 / 1.05])
     assert ledger["ending_weight"].tolist() == pytest.approx([0.5, 1.0])
     assert ledger["target_position_gap"].tolist() == pytest.approx([0.5, 0.0])
     assert ledger["target_return_contribution"].tolist() == pytest.approx(
@@ -101,7 +102,7 @@ def test_build_position_ledger_exposes_turnover_limited_carry() -> None:
     assert ledger["gross_implementation_shortfall"].tolist() == pytest.approx(
         [0.05, 0.0]
     )
-    assert ledger["turnover_contribution"].tolist() == pytest.approx([0.5, 0.5])
+    assert ledger["turnover_contribution"].tolist() == pytest.approx([0.5, 0.50 / 1.05])
     assert ledger["turnover_limit_applied"].tolist() == [True, False]
 
 
@@ -159,13 +160,14 @@ def test_summarize_inventory_path_rejects_missing_or_invalid_columns() -> None:
 
 def test_build_position_ledger_exposes_turnover_budget_carry() -> None:
     """Turnover budgets should show period budget state with partial positions."""
+    # 60% doubles to 75% of equity. February spends 25% topping up, leaving 35%.
     frame = _panel_with_weights(
         [
             ("2024-01-02", "AAPL", 100.0, 0.0),
-            ("2024-01-03", "AAPL", 101.0, 1.0),
-            ("2024-01-04", "AAPL", 102.0, 1.0),
-            ("2024-02-01", "AAPL", 103.0, 0.0),
-            ("2024-02-02", "AAPL", 104.0, 0.0),
+            ("2024-01-03", "AAPL", 100.0, 1.0),
+            ("2024-01-04", "AAPL", 200.0, 1.0),
+            ("2024-02-01", "AAPL", 200.0, 0.0),
+            ("2024-02-02", "AAPL", 200.0, 0.0),
         ]
     )
 
@@ -181,10 +183,10 @@ def test_build_position_ledger_exposes_turnover_budget_carry() -> None:
         pd.Timestamp("2024-02-01"),
         pd.Timestamp("2024-02-02"),
     ]
-    assert ledger["starting_weight"].tolist() == pytest.approx([0.0, 0.6, 1.0])
-    assert ledger["trade_weight"].tolist() == pytest.approx([0.6, 0.4, -0.2])
-    assert ledger["ending_weight"].tolist() == pytest.approx([0.6, 1.0, 0.8])
-    assert ledger["target_position_gap"].tolist() == pytest.approx([0.4, 0.0, -0.8])
+    assert ledger["starting_weight"].tolist() == pytest.approx([0.0, 0.75, 1.0])
+    assert ledger["trade_weight"].tolist() == pytest.approx([0.6, 0.25, -0.35])
+    assert ledger["ending_weight"].tolist() == pytest.approx([0.6, 1.0, 0.65])
+    assert ledger["target_position_gap"].tolist() == pytest.approx([0.4, 0.0, -0.65])
     assert ledger["turnover_budget_period"].tolist() == [
         "2024-01",
         "2024-02",
@@ -195,15 +197,16 @@ def test_build_position_ledger_exposes_turnover_budget_carry() -> None:
 
 def test_build_position_ledger_exposes_execution_horizon_carry() -> None:
     """Execution horizons should show carried position changes."""
+    # The first third doubles to half of equity. Split the remaining half in two.
     frame = _panel_with_weights(
         [
             ("2024-01-02", "AAPL", 100.0, 0.0),
             ("2024-01-03", "AAPL", 101.0, 1.0),
             ("2024-01-04", "AAPL", 102.0, 1.0),
-            ("2024-01-05", "AAPL", 103.0, 1.0),
-            ("2024-01-08", "AAPL", 104.0, 1.0),
-            ("2024-01-09", "AAPL", 105.0, 1.0),
-            ("2024-01-10", "AAPL", 106.0, 1.0),
+            ("2024-01-05", "AAPL", 100.0, 1.0),
+            ("2024-01-08", "AAPL", 200.0, 1.0),
+            ("2024-01-09", "AAPL", 200.0, 1.0),
+            ("2024-01-10", "AAPL", 200.0, 1.0),
         ]
     )
 
@@ -222,13 +225,13 @@ def test_build_position_ledger_exposes_execution_horizon_carry() -> None:
         pd.Timestamp("2024-01-10"),
     ]
     assert ledger["trade_weight"].tolist() == pytest.approx(
-        [0.0, 0.0, 1 / 3, 1 / 3, 1 / 3]
+        [0.0, 0.0, 1 / 3, 0.25, 0.25]
     )
     assert ledger["ending_weight"].tolist() == pytest.approx(
-        [0.0, 0.0, 1 / 3, 2 / 3, 1.0]
+        [0.0, 0.0, 1 / 3, 0.75, 1.0]
     )
     assert ledger["target_position_gap"].tolist() == pytest.approx(
-        [1.0, 1.0, 2 / 3, 1 / 3, 0.0]
+        [1.0, 1.0, 2 / 3, 0.25, 0.0]
     )
     assert ledger["execution_horizon_remaining_periods"].tolist() == [0, 0, 3, 2, 1]
     assert ledger["execution_horizon_applied"].tolist() == [
@@ -293,11 +296,12 @@ def test_build_position_ledger_exposes_trade_limited_carry() -> None:
         pd.Timestamp("2024-01-04"),
         pd.Timestamp("2024-01-05"),
     ]
-    assert ledger["starting_weight"].tolist() == pytest.approx([0.0, 0.4])
+    drifted = 0.44 / 1.04
+    assert ledger["starting_weight"].tolist() == pytest.approx([0.0, drifted])
     assert ledger["max_trade_weight"].tolist() == pytest.approx([0.4, 0.4])
     assert ledger["trade_weight"].tolist() == pytest.approx([0.4, 0.4])
-    assert ledger["ending_weight"].tolist() == pytest.approx([0.4, 0.8])
-    assert ledger["target_position_gap"].tolist() == pytest.approx([0.6, 0.2])
+    assert ledger["ending_weight"].tolist() == pytest.approx([0.4, drifted + 0.4])
+    assert ledger["target_position_gap"].tolist() == pytest.approx([0.6, 1 - drifted - 0.4])
     assert ledger["turnover_contribution"].tolist() == pytest.approx([0.4, 0.4])
     assert ledger["trade_limit_applied"].tolist() == [True, True]
     assert ledger["turnover_limit_applied"].tolist() == [False, False]

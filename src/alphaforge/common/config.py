@@ -326,6 +326,11 @@ def load_pipeline_config(path: str | Path) -> AlphaForgeConfig:
         except tomllib.TOMLDecodeError as exc:
             raise ConfigError(f"Invalid TOML in config file: {config_path}") from exc
 
+    return parse_pipeline_config(raw, config_path=config_path)
+
+
+def parse_pipeline_config(raw: Mapping[str, Any], *, config_path: Path) -> AlphaForgeConfig:
+    """Validate pipeline settings and resolve relative input paths next to config_path."""
     if not isinstance(raw, Mapping):
         raise ConfigError("Config file must parse to a mapping.")
 

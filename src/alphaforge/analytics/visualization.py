@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from pathlib import Path
 
 import matplotlib
@@ -9,6 +10,8 @@ import matplotlib
 matplotlib.use("Agg")
 
 from matplotlib import pyplot as plt
+from matplotlib.ticker import MaxNLocator, PercentFormatter
+import numpy as np
 import pandas as pd
 
 from alphaforge.analytics.performance import compute_drawdown_series
@@ -24,10 +27,141 @@ SECONDARY_COLOR = "#1F9D8B"
 TERTIARY_COLOR = "#C68642"
 NEGATIVE_COLOR = "#C44536"
 GRID_COLOR = "#D9E2EC"
+SWITCH_COLOR = "#7543A6"
 
 
 class VisualizationError(AlphaForgeError):
     """Raised when chart inputs or output paths are invalid."""
+
+
+def save_walk_forward_oos_chart(
+    daily: pd.DataFrame,
+    path: str | Path,
+    *,
+    switch_dates: Sequence[str],
+    benchmark_name: str = "Benchmark",
+) -> Path:
+    """Plot the continuous OOS ledger on a shared axis of observed trading sessions."""
+    columns = ["net_nav", "turnover", "trading_cost", "borrow_cost", "selected_parameter_value"]
+    benchmark_columns = ["benchmark_nav", "excess_cumulative_return", "relative_drawdown"]
+    has_benchmark = any(column in daily for column in benchmark_columns)
+    if has_benchmark:
+        columns.extend(benchmark_columns)
+    data = _prepare_frame(
+        daily, required_columns=["date", *columns], source="walk-forward chart input"
+    )
+    dates = pd.DatetimeIndex(data["date"])
+    if not dates.is_unique or not dates.is_monotonic_increasing:
+        raise VisualizationError("Walk-forward chart dates must be unique and increasing.")
+    if not np.isfinite(data[columns].to_numpy(dtype=float)).all():
+        raise VisualizationError("Walk-forward chart values must be finite.")
+    switches = dates.get_indexer(pd.to_datetime(switch_dates, errors="coerce"))
+    if (switches <= 0).any():
+        raise VisualizationError("Switch dates must be OOS dates after the initial selection.")
+
+    sessions = np.arange(len(data))
+    titles = ["Net NAV"]
+    if has_benchmark:
+        titles.extend(["Cumulative excess return", "Relative drawdown"])
+    titles.extend(["Realized turnover", "Daily cost (bp)"])
+    figure, axes = plt.subplots(
+        len(titles), 1, figsize=(11.5, 9.2 if has_benchmark else 6.1),
+        sharex=True, height_ratios=[2.1] + [1] * (len(titles) - 1),
+    )
+    nav, *relative_axes, turnover, cost = axes
+    for axis, title in zip(axes, titles, strict=True):
+        axis.set_title(title, loc="left", color="#102A43", weight="bold", fontsize=11, pad=10)
+        axis.spines[:].set_visible(False)
+        axis.grid(axis="y", color=GRID_COLOR, linewidth=0.7)
+        axis.set_axisbelow(True)
+        axis.tick_params(length=0, colors="#486581", labelsize=9, pad=6)
+        axis.yaxis.set_major_locator(MaxNLocator(nbins=4 if axis is nav else 3))
+        for position in switches:
+            axis.axvline(position, color=SWITCH_COLOR, linestyle=(0, (3, 3)), lw=1.3, zorder=3)
+
+    values = data["net_nav"].to_numpy()
+    marker = "o" if len(data) <= 20 else None
+    nav.plot(
+        sessions, values, color=PRIMARY_COLOR, lw=2.2,
+        marker=marker, markersize=4, label="Strategy" if has_benchmark else None,
+    )
+    if has_benchmark:
+        label = " ".join(benchmark_name.split())
+        if len(label) > 32:
+            label = label[:31] + "…"
+        nav.plot(
+            sessions, data["benchmark_nav"], color="#526D82", lw=1.8,
+            linestyle="--", marker=marker, markersize=3, label=label,
+        )
+        excess, drawdown = relative_axes
+        _plot_relative_percent(excess, sessions, data["excess_cumulative_return"], PRIMARY_COLOR)
+        _plot_relative_percent(drawdown, sessions, data["relative_drawdown"], NEGATIVE_COLOR)
+        trough = int(data["relative_drawdown"].argmin())
+        loss = data["relative_drawdown"].iloc[trough]
+        if loss < 0:
+            drawdown.scatter(trough, loss, s=42, color=NEGATIVE_COLOR, edgecolors="white", zorder=4)
+            drawdown.set_title(
+                f"Low  {loss:.2%}  ·  {dates[trough]:%Y-%m-%d}",
+                loc="right", color=NEGATIVE_COLOR, fontsize=9, pad=10,
+            )
+    nav.ticklabel_format(axis="y", useOffset=False, style="plain")
+    nav.margins(y=0.16)
+    if len(values) > 1 and not has_benchmark:
+        nav.fill_between(sessions, values, nav.get_ylim()[0], color=PRIMARY_COLOR, alpha=0.07)
+    if len(switches):
+        nav.scatter(
+            switches, values[switches], marker="D", s=58, color=SWITCH_COLOR,
+            edgecolors="white", zorder=4, label="Parameter switch",
+        )
+        # Dense switches are still marked and listed individually in the HTML table.
+        if len(switches) <= 8 and (np.diff(switches) >= len(data) * 0.12).all():
+            winners = data["selected_parameter_value"].to_numpy()
+            for position in switches:
+                nav.text(
+                    position, 0.96, f"{winners[position - 1]:g} → {winners[position]:g}",
+                    transform=nav.get_xaxis_transform(), color=SWITCH_COLOR, weight="bold",
+                    ha="center", va="top", fontsize=9,
+                    bbox={"facecolor": "white", "edgecolor": "none", "pad": 2.5},
+                )
+    if has_benchmark or len(switches):
+        legend = nav.legend(
+            loc="lower right", bbox_to_anchor=(1, 1), ncols=3, frameon=False, fontsize=9
+        )
+        for text in legend.get_texts():
+            text.set_parse_math(False)
+
+    width = min(0.82, max(0.28, len(data) / 45))
+    turnover.bar(sessions, data["turnover"], color=SECONDARY_COLOR, width=width)
+    turnover.yaxis.set_major_formatter(PercentFormatter(xmax=1))
+    trading = data["trading_cost"] * 10_000
+    borrow = data["borrow_cost"] * 10_000
+    cost.bar(sessions, trading, color=TERTIARY_COLOR, width=width, label="Trading")
+    cost.bar(sessions, borrow, bottom=trading, color=NEGATIVE_COLOR, width=width, label="Borrow")
+    cost.legend(loc="lower right", bbox_to_anchor=(1, 1), ncols=2, frameon=False, fontsize=9)
+    for axis, peak in ((turnover, data["turnover"].max()), (cost, (trading + borrow).max())):
+        axis.set_ylim(0, peak * 1.12 if peak else 1)
+    ticks = np.linspace(0, len(data) - 1, min(8, len(data)), dtype=int)
+    cost.set_xlim(-0.5, len(data) - 0.5)
+    cost.set_xticks(ticks, dates[ticks].strftime("%Y-%m-%d"))
+    return _save_figure(figure, path)
+
+
+def _plot_relative_percent(
+    axis: plt.Axes, sessions: np.ndarray, series: pd.Series, color: str
+) -> None:
+    """Use zero as the visual reference for relative gains and losses."""
+    axis.axhline(0, color="#829AB1", linewidth=0.9)
+    axis.plot(
+        sessions, series, color=color, linewidth=1.8,
+        marker="o" if len(series) <= 20 else None, markersize=3,
+    )
+    if len(series) > 1:
+        axis.fill_between(sessions, series, 0, color=color, alpha=0.12)
+    axis.margins(y=0.10)
+    axis.yaxis.set_major_formatter(PercentFormatter(xmax=1))
+    if series.eq(0).all():
+        axis.set_ylim(-0.005, 0.005)
+        axis.set_yticks([0])
 
 
 def save_nav_overview_chart(
@@ -724,23 +858,117 @@ def save_compare_summary_chart(
         ],
         source="compare summary chart input",
     )
-    run_labels = _build_compare_run_labels(dataset)
+    run_labels = _build_compare_run_labels(frame)
     metrics = [
         ("summary_cumulative_return", "Summary Cumulative Return", PRIMARY_COLOR),
         ("summary_sharpe_ratio", "Summary Sharpe Ratio", TERTIARY_COLOR),
         ("summary_mean_ic", "Summary Mean IC", SECONDARY_COLOR),
     ]
 
-    figure, axes = plt.subplots(3, 1, figsize=(10, 9), sharex=True)
+    figure, axes = plt.subplots(3, 1, figsize=(max(10, len(dataset) * 1.4), 8), sharex=True)
+    if "comparison_status" in frame:
+        figure.suptitle(_comparison_title(frame), fontsize=13, color=PRIMARY_COLOR)
     for axis, (column, title, color) in zip(axes, metrics):
-        axis.bar(run_labels, dataset[column], color=color, alpha=0.85)
+        values = dataset[column].to_numpy(dtype=float, na_value=np.nan)
+        bars = axis.bar(run_labels, values, color=color, width=0.6)
+        axis.set_axisbelow(True)
+        axis.spines[:].set_visible(False)
+        axis.margins(y=0.25)
+        labels = [f"{x:+.2%}" if column == "summary_cumulative_return" else f"{x:+.3f}" for x in values]
+        axis.bar_label(bars, labels=labels, padding=3, fontsize=9, color="#243D4D")
+        for missing in np.flatnonzero(np.isnan(values)):
+            axis.annotate("N/A", (missing, 0), xytext=(0, 4), textcoords="offset points", ha="center")
         axis.axhline(0.0, color="#52606D", linewidth=1.0, linestyle="--")
         axis.set_title(title)
         axis.grid(True, axis="y", color=GRID_COLOR, linewidth=0.8)
-        axis.tick_params(axis="x", rotation=20)
+        axis.tick_params(axis="x", rotation=20 if len(dataset) > 6 else 0, length=0, pad=8)
 
+    axes[0].yaxis.set_major_formatter(PercentFormatter(1.0))
     axes[-1].set_xlabel("Run")
     return _save_figure(figure, path)
+
+
+def save_walk_forward_comparison_chart(frame: pd.DataFrame, path: str | Path) -> Path:
+    """Compare realized daily gaps and the impact of repricing the same trades."""
+    _common_require_columns(
+        frame.columns, ["run_id", "command", "summary_cumulative_return", "comparison_status"],
+        source="walk-forward comparison chart", error_factory=VisualizationError,
+    )
+    is_oos = frame["command"].eq("walk-forward-signal")
+    subset = frame.loc[is_oos]
+    names = [label for label, keep in zip(_build_compare_run_labels(frame), is_oos) if keep]
+    if subset.empty:
+        raise VisualizationError("A walk-forward comparison needs at least one walk-forward run.")
+
+    def metric(column: str) -> np.ndarray:
+        if column not in subset:
+            return np.full(len(subset), np.nan)
+        return _parse_numeric_series(subset[column], column_name=column, allow_na=True).to_numpy(
+            dtype=float, na_value=np.nan
+        )
+
+    gap = metric("summary_mean_realized_daily_return_gap") * 10_000
+    double = (metric("summary_double_cost_return") - metric("summary_cumulative_return")) * 10_000
+    combined = metric("summary_combined_cost_delta") * 10_000
+    y = np.arange(len(subset))
+    figure, (left, right) = plt.subplots(
+        1, 2, figsize=(11.5, max(3.4, 1.9 + len(subset) * 0.85)), sharey=True
+    )
+    figure.suptitle(_comparison_title(frame), fontsize=13, fontweight="bold", color=PRIMARY_COLOR)
+    left.set_title("Test minus training  ·  bp/day", loc="left", fontsize=11, pad=12)
+    right.set_title("Change in cumulative return  ·  bp", loc="left", fontsize=11, pad=12)
+    left.set_yticks(y, labels=names)
+    left.set_ylim(len(subset) - 0.5, -0.5)
+    for axis in (left, right):
+        axis.set_axisbelow(True)
+        axis.grid(axis="x", color=GRID_COLOR, linewidth=0.8)
+        axis.axvline(0, color="#758694", linewidth=0.85)
+        axis.spines[:].set_visible(False)
+        axis.tick_params(axis="both", length=0, labelcolor="#334E60", pad=6)
+        axis.xaxis.set_major_locator(MaxNLocator(nbins=5))
+        axis.margins(x=0.25)
+    for axis, offset, values, color, label in [
+        (left, 0, gap, PRIMARY_COLOR, "Selected portfolio"),
+        (right, -0.17, double, SECONDARY_COLOR, "Double cost"),
+        (right, 0.17, combined, SWITCH_COLOR, "Combined increases"),
+    ]:
+        bars = axis.barh(y + offset, values, height=0.29, color=color, label=label)
+        annotations = [
+            (f"{v:+.2g}" if 0 < abs(v) < 0.01 else f"{v:+.2f}") if v else "0.00"
+            for v in values
+        ]
+        axis.bar_label(bars, labels=annotations, padding=4, fontsize=9, color="#243D4D")
+        for missing in y[np.isnan(values)]:
+            axis.annotate("N/A", (0, missing + offset), xytext=(4, 0), textcoords="offset points",
+                          va="center", fontsize=9, color="#52606D")
+    for axis in (left, right):
+        axis.legend(loc="upper left", bbox_to_anchor=(0, -0.15), frameon=False, ncol=2, fontsize=9)
+    return _save_figure(figure, path)
+
+
+def _comparison_title(frame: pd.DataFrame) -> str:
+    status = frame["comparison_status"].iloc[0]
+    sweeps = "command" in frame and frame["command"].eq("sweep-signal").all()
+    if status == "comparable":
+        if sweeps:
+            return "In-sample sweeps   |   Matched data, code, environment and universe"
+        if {"oos_start", "oos_end", "oos_periods", "benchmark_status"}.issubset(frame):
+            first = frame.iloc[0]
+            name = (
+                first["benchmark_name"] if first["benchmark_status"] == "available" else "No benchmark"
+            )
+            return (
+                f"Walk-forward   |   {name}   ·   {first['oos_start']} to {first['oos_end']}   ·   "
+                f"{first['oos_periods']:.0f} test days"
+            )
+        return "Walk-forward   |   Matched dates, benchmark and costs"
+    if status == "single_run":
+        return "In-sample sweep   |   One run" if sweeps else "Walk-forward   |   One run"
+    reasons = str(frame["comparison_issues"].iloc[0]) if "comparison_issues" in frame else ""
+    issues = reasons.replace("_", " ").replace(",", ", ")
+    if not issues or len(issues) > 55:
+        issues = "See report.txt"
+    return f"Descriptive results   |   {str(status).replace('_', ' ')}   ·   {issues}"
 
 
 def _prepare_frame(
@@ -813,12 +1041,17 @@ def _parse_scalar(value: object, *, field_name: str) -> float:
 
 
 def _build_compare_run_labels(frame: pd.DataFrame) -> list[str]:
-    """Build concise x-axis labels for compare-run charts."""
+    """Run IDs can share a parameter suffix. Include the ordinal from the report."""
     labels = []
-    commands = frame["command"].astype(str).tolist() if "command" in frame.columns else []
-    for index, run_id in enumerate(frame["run_id"].astype(str).tolist()):
-        prefix = commands[index] if index < len(commands) else "run"
-        labels.append(f"{prefix}\n{run_id[-8:]}")
+    for index, row in enumerate(frame.itertuples(), start=1):
+        command = getattr(row, "command", "")
+        metric = getattr(row, "selection_metric", "")
+        if command == "walk-forward-signal" and pd.notna(metric) and metric:
+            name = {"cumulative_return": "Return", "sharpe_ratio": "Sharpe", "mean_ic": "Mean IC"}
+            labels.append(f"R{index}   {name.get(metric, metric)}")
+        else:
+            label = "Sweep" if command == "sweep-signal" else str(row.run_id)[-8:]
+            labels.append(f"R{index}   {label}")
     return labels
 
 

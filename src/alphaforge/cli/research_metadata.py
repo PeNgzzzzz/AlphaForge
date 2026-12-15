@@ -2,19 +2,15 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 import pandas as pd
 
-from alphaforge.cli.data_loading import (
-    dataset_membership_indexes,
-    dataset_requires_shares_outstanding,
-    load_benchmark_returns_from_config,
-    load_market_data_from_config,
-    load_shares_outstanding_from_config,
-)
+from alphaforge.cli.data_loading import dataset_membership_indexes
 from alphaforge.cli.pipeline import (
-    build_dataset_from_market_data,
+    ExperimentInputs,
+    load_experiment_inputs,
     require_signal_config,
     signal_parameters_from_config,
 )
@@ -25,6 +21,7 @@ from alphaforge.cli.reports import (
     _summarize_universe_eligibility,
 )
 from alphaforge.common import AlphaForgeConfig
+from alphaforge.common.config import ConfigError, parse_pipeline_config
 from alphaforge.features import (
     build_research_dataset_feature_metadata,
     build_research_feature_cache_metadata,
@@ -32,42 +29,43 @@ from alphaforge.features import (
 from alphaforge.signals import build_signal_pipeline_metadata
 
 __all__ = [
+    "build_artifact_research_context",
     "build_config_snapshot",
     "build_dataset_feature_metadata_from_config",
     "build_research_context_metadata",
     "build_research_metadata_from_config",
     "build_signal_pipeline_metadata_from_config",
     "dataframe_records",
+    "restore_config_snapshot",
     "scalar_or_none",
     "series_to_metadata_dict",
 ]
 
 
-def build_research_context_metadata(config: AlphaForgeConfig) -> dict[str, Any]:
-    """Build lightweight research-context metadata for artifact bundles."""
-    market_data = load_market_data_from_config(config)
-    benchmark_data = (
-        load_benchmark_returns_from_config(config)
-        if config.benchmark is not None
-        else None
-    )
-    shares_outstanding = (
-        load_shares_outstanding_from_config(config)
-        if dataset_requires_shares_outstanding(config)
-        else None
-    )
-    dataset = (
-        build_dataset_from_market_data(
-            market_data,
-            config=config,
-            shares_outstanding=shares_outstanding,
-        )
-        if config.universe is not None
-        else None
-    )
+def build_artifact_research_context(
+    config: AlphaForgeConfig, *, inputs: ExperimentInputs | None,
+) -> dict[str, Any]:
+    """Only attest to versions captured with the evaluated inputs."""
+    context = build_research_context_metadata(config, inputs=inputs)
+    if inputs is None:
+        # Legacy Python callers may supply results produced before today's files existed.
+        context.pop("experiment_fingerprints")
+    return context
+
+
+def build_research_context_metadata(
+    config: AlphaForgeConfig, *, inputs: ExperimentInputs | None = None,
+) -> dict[str, Any]:
+    """Use the same reference joins, benchmark and universe as the experiment."""
+    if inputs is None:
+        inputs = load_experiment_inputs(config)
+    dataset = inputs.for_config(config)
+    market_data = inputs.market_data
+    benchmark_data = inputs.benchmark_data
     research_metadata = build_research_metadata_from_config(config)
     return {
         "workflow_configuration": build_config_snapshot(config),
+        "experiment_fingerprints": inputs.fingerprints,
         **research_metadata,
         "data_summary": _summarize_market_data(market_data),
         "data_quality_summary": _summarize_data_quality(market_data),
@@ -76,11 +74,7 @@ def build_research_context_metadata(config: AlphaForgeConfig) -> dict[str, Any]:
             if benchmark_data is not None
             else None
         ),
-        "universe_summary": (
-            _summarize_universe_eligibility(dataset)
-            if dataset is not None
-            else None
-        ),
+        "universe_summary": _summarize_universe_eligibility(dataset),
     }
 
 
@@ -235,6 +229,15 @@ def build_config_snapshot(config: AlphaForgeConfig) -> dict[str, Any]:
             ),
             "initial_nav": config.backtest.initial_nav,
         }
+    if config.corporate_actions is not None:
+        actions = config.corporate_actions
+        snapshot["corporate_actions"] = {
+            "path": str(actions.path),
+            "ex_date_column": actions.ex_date_column,
+            "action_type_column": actions.action_type_column,
+            "split_ratio_column": actions.split_ratio_column,
+            "cash_amount_column": actions.cash_amount_column,
+        }
     if config.symbol_metadata is not None:
         snapshot["symbol_metadata"] = {
             "path": str(config.symbol_metadata.path),
@@ -319,6 +322,36 @@ def build_config_snapshot(config: AlphaForgeConfig) -> dict[str, Any]:
             "average_dollar_volume_window": config.universe.average_dollar_volume_window,
         }
     return snapshot
+
+
+def restore_config_snapshot(snapshot: dict[str, Any]) -> AlphaForgeConfig:
+    """Revalidate effective settings without reopening a possibly edited TOML file."""
+    # JSON includes explicit defaults and nulls. TOML uses absent keys, in particular
+    # for alternative fee models, one-sided bounds and optional turnover budgets.
+    def without_nulls(value: Any) -> Any:
+        if isinstance(value, dict):
+            return {k: without_nulls(v) for k, v in value.items() if v is not None}
+        if isinstance(value, list):
+            return [without_nulls(v) for v in value]
+        return value
+
+    settings = without_nulls(snapshot)
+    costs = settings.get("backtest")
+    if not isinstance(costs, dict):
+        raise ConfigError("Saved workflow_configuration requires a backtest section.")
+    if costs.get("slippage_bps_by_liquidity_bucket") == {}:
+        del costs["slippage_bps_by_liquidity_bucket"]
+    if "turnover_budget" not in costs and costs.get("turnover_budget_frequency") == "monthly":
+        del costs["turnover_budget_frequency"]
+    for key, selectors in (
+        ("commission_bps", ("transaction_cost_bps", "commission_bps_column")),
+        ("slippage_bps", ("transaction_cost_bps", "slippage_bps_column", "liquidity_bucket_column")),
+        ("market_impact_bps_per_turnover", ("transaction_cost_bps",)),
+    ):
+        if costs.get(key) == 0 and any(name in costs for name in selectors):
+            del costs[key]
+    # Snapshot paths are absolute on capture. Portable copies use project-relative paths.
+    return parse_pipeline_config(settings, config_path=Path("metadata.json"))
 
 
 def build_dataset_feature_metadata_from_config(
