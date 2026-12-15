@@ -760,6 +760,21 @@ candidate 2 wins and the older run ranks first. With an exact tie,
 candidates the same rank and selects the first in `--values` order, even
 when the CSV rows are reversed. An undefined Sharpe stays blank.
 
+**Tied sweep returns.** The in-sample sweep uses Sharpe, mean IC and
+then the smaller parameter value to break ties. The comparison used to
+pick the first CSV row with the highest return. In the regression case
+with two 10% returns and Sharpe ratios of 0.7 and 1.1, the summary now
+selects candidate 2 in either row order, matching the saved metadata.
+
+**Cash-only candidates.** With the ten dates in `momentum_example.toml`,
+lookbacks `12 11` both returned zero. Candidate 11 won the final tie.
+Sharpe, mean IC and `ic_ir` remained undefined. A second sweep with
+lookbacks `10 2 1` selected 2. After ZIP export, verified import, index
+relocation and reversing the candidate rows, the installed and archived
+code both verified each sweep. Ranking the two runs by return succeeded.
+Ranking by Sharpe or mean IC stopped because the first run lacked both
+scores.
+
 Run this check from the repository root. The hexadecimal comparison also
 distinguishes positive and negative zero.
 

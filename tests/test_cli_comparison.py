@@ -9,6 +9,7 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
+from alphaforge.analytics import ParameterSweepError
 from alphaforge.cli.comparison import (
     build_compare_artifact_metadata,
     build_compare_runs_report,
@@ -16,6 +17,9 @@ from alphaforge.cli.comparison import (
     list_indexed_runs,
     rank_compare_runs,
 )
+from alphaforge.cli.errors import WorkflowError
+from alphaforge.cli.main import main
+from alphaforge.cli.parameter_sweep import build_sweep_artifact_metadata
 from alphaforge.cli.research_metadata import build_research_context_metadata
 from alphaforge.common import load_pipeline_config
 
@@ -46,6 +50,82 @@ def test_reload_distinguishes_adjacent_returns_in_sweep_and_run_rankings(tmp_pat
     listed = list_indexed_runs(tmp_path, sort_by="overall_cumulative_return")
     assert listed["run_id"].tolist() == ["older", "newer"]
     assert listed["overall_cumulative_return"].tolist() == [high, low]
+
+
+@pytest.mark.parametrize(
+    "sharpes, mean_ics, winner",
+    [
+        ([0.7, 1.1], [0.3, 0.1], 2),
+        ([0.7, 0.7], [0.1, 0.3], 2),
+        ([0.7, 0.7], [0.1, 0.1], 1),
+        ([math.nan, -0.2], [0.3, 0.1], 2),
+    ],
+)
+def test_sweep_winner_matches_metadata_regardless_of_csv_order(
+    tmp_path: Path, sharpes: list[float], mean_ics: list[float], winner: int,
+) -> None:
+    row = _write_sweep_run(
+        tmp_path, run_id="tie", created_at="2024-01-03T00:00:00Z",
+        cumulative_returns=[0.1, 0.1], mean_ics=mean_ics,
+    )
+    pd.DataFrame([row]).to_csv(tmp_path / "runs.csv", index=False)
+    path = tmp_path / "tie" / "results.csv"
+    results = pd.read_csv(path).assign(sharpe_ratio=sharpes)
+    config_path = str(row["config"])
+    metadata = build_sweep_artifact_metadata(
+        load_pipeline_config(config_path), config_path=config_path,
+        parameter_name="lookback", values=[1, 2], results=results,
+    )
+    assert metadata["best_candidate"]["parameter_value"] == winner
+    for table in (results, results.iloc[::-1]):
+        table.to_csv(path, index=False)
+        summary = compare_indexed_runs(tmp_path, run_ids=["tie"]).iloc[0]
+        assert summary["summary_parameter_values"] == str(winner)
+        assert summary["summary_sharpe_ratio"] == sharpes[winner - 1]
+        assert summary["summary_mean_ic"] == mean_ics[winner - 1]
+
+
+def test_cash_only_sweep_round_trips_without_ranking_undefined_scores(tmp_path: Path) -> None:
+    root = tmp_path / "runs"
+    command = [
+        "sweep-signal", "--config", "configs/momentum_example.toml",
+        "--parameter", "lookback", "--experiment-root", str(root), "--values",
+    ]
+    # Both lookbacks exceed the ten-date sample. Returns are zero and IC is undefined.
+    assert main([*command, "12", "11"]) == 0
+    run = next(root.glob("*/metadata.json")).parent
+    best = json.loads((run / "metadata.json").read_text())["best_candidate"]
+    assert best["parameter_value"] == 11 and best["cumulative_return"] == 0
+    assert best["sharpe_ratio"] is best["mean_ic"] is best["ic_ir"] is None
+    assert main(["verify-run", "--run-dir", str(run)]) == 0
+
+    assert main([*command, "1", "2"]) == 0
+    assert len(rank_compare_runs(root, rank_by=["summary_cumulative_return"])) == 2
+    for metric in ("summary_sharpe_ratio", "summary_mean_ic"):
+        with pytest.raises(WorkflowError, match=metric):
+            rank_compare_runs(root, rank_by=[metric])
+    dest = tmp_path / "compare"
+    assert main([
+        "compare-runs", "--experiment-root", str(root), "--limit", "2",
+        "--artifact-dir", str(dest),
+    ]) == 0
+    summary = json.loads((dest / "metadata.json").read_text())["comparison_summary"]
+    assert summary["best_run_by_cumulative_return"] is not None
+    assert summary["best_run_by_mean_ic"] is None
+
+
+@pytest.mark.parametrize(
+    "column, invalid",
+    [("cumulative_return", ""), ("sharpe_ratio", "N/A"), ("mean_ic", "inf")],
+)
+def test_sweep_cannot_rank_a_corrupt_candidate(tmp_path: Path, column: str, invalid: str) -> None:
+    root = _write_compare_fixture(tmp_path)
+    path = root / "sweep-high-ic" / "results.csv"
+    results = pd.read_csv(path, dtype=str)
+    results.loc[0, column] = invalid
+    results.to_csv(path, index=False)
+    with pytest.raises(ParameterSweepError, match=column):
+        rank_compare_runs(root, rank_by=["summary_cumulative_return"])
 
 
 def test_rank_compare_runs_supports_weighted_metrics(tmp_path: Path) -> None:

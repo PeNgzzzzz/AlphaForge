@@ -976,6 +976,19 @@ See `stability_available` and
 
 #### Ranking compatible runs
 
+For an in-sample sweep, `best_candidate`, the comparison summary and the
+top-candidate table use the same order. Higher cumulative return wins.
+Break exact ties by higher Sharpe, then higher mean IC, then smaller
+parameter value. A defined score ranks ahead of a blank at that step.
+Reloading or reordering the CSV preserves this choice. Walk-forward
+selection uses its [training rule and candidate order](#export-daily-walk-forward-holdings-and-trades).
+
+A sweep can stay in cash when the lookback exceeds the available history.
+It still has a return. Undefined Sharpe, mean IC and IC information ratio
+(`ic_ir`) use blank CSV cells and JSON `null`. Missing cumulative returns,
+non-finite numbers and text such as `N/A` in numeric fields are invalid.
+See the [replay checks](RESULTS.md#csv-precision-and-parameter-ranking).
+
 Both `--rank-by` and `--sort-by overall_cumulative_return` check all filtered
 experiments **before** applying `--limit`. A mixed scope or any mismatched
 or unverified fingerprint blocks ranking. Walk-forward ranking also requires
@@ -993,7 +1006,9 @@ on the requested walk-forward metric.
 
 Higher values rank first. The signed gap can improve when training results
 are weak. Read it alongside both return levels. Each requested metric must
-be defined for every walk-forward run. Ranked CSVs retain the ranks, normalized
+be defined for every selected run. The comparison summary also leaves a
+metric's best run unset if any selected run lacks that metric.
+Ranked CSVs retain the ranks, normalized
 weights and scores from the full eligible pool. The following command weights
 the rank of the combined scenario three times as heavily as the rank of the
 realized daily gap.
@@ -1531,9 +1546,10 @@ Run the full suite from the project root with the same warning policy as CI.
 ./.venv/bin/python -m pytest -q -W error
 ```
 
-The local Python 3.14.4 and pandas 3.0.2 environment passed all 1,324
-tests with no warnings. See the [GitHub Actions results](RESULTS.md#github-actions-verification)
-for the exact Ubuntu matrix and the Ubuntu-to-macOS replay.
+See the [recorded GitHub Actions results](RESULTS.md#github-actions-verification)
+for the Ubuntu matrix and Ubuntu-to-macOS replay, and the
+[CI workflow runs](https://github.com/PeNgzzzzz/AlphaForge/actions/workflows/ci.yml)
+for the latest test counts.
 
 ### pandas compatibility in CI
 

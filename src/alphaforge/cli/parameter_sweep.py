@@ -93,6 +93,15 @@ def run_signal_parameter_sweep(
     return pd.DataFrame(rows)
 
 
+def rank_sweep_candidates(results: pd.DataFrame) -> pd.DataFrame:
+    """Rank in-sample candidates independently of CSV row order. Undefined scores sort last."""
+    return results.sort_values(
+        ["cumulative_return", "sharpe_ratio", "mean_ic", "parameter_value"],
+        ascending=[False, False, False, True],
+        kind="mergesort",
+    ).reset_index(drop=True)
+
+
 def build_sweep_artifact_metadata(
     config: AlphaForgeConfig,
     *,
@@ -103,11 +112,7 @@ def build_sweep_artifact_metadata(
     inputs: ExperimentInputs | None = None,
 ) -> dict[str, Any]:
     """Build enriched Stage 4 metadata for a sweep artifact bundle."""
-    ranked_results = results.sort_values(
-        ["cumulative_return", "sharpe_ratio", "mean_ic", "parameter_value"],
-        ascending=[False, False, False, True],
-        kind="mergesort",
-    ).reset_index(drop=True)
+    ranked_results = rank_sweep_candidates(results)
 
     return {
         "command": "sweep-signal",

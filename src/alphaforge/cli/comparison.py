@@ -20,6 +20,7 @@ from alphaforge.cli.charts import write_compare_chart_bundle
 from alphaforge.cli.dependency_lock import read_dependency_lock
 from alphaforge.cli.errors import WorkflowError
 from alphaforge.cli.experiment_fingerprints import comparison_fingerprints, differing_entries
+from alphaforge.cli.parameter_sweep import rank_sweep_candidates
 from alphaforge.cli.reports import (
     _format_number_or_nan,
     _format_percent_or_nan,
@@ -478,7 +479,10 @@ def _summarize_compare_artifact_results(results: pd.DataFrame) -> dict[str, Any]
             continue
         ranked = results.copy()
         ranked[metric] = pd.to_numeric(ranked[metric], errors="coerce")
-        best = ranked.dropna(subset=[metric]).sort_values(
+        # Apply the same complete-cohort rule as explicit ranking.
+        if ranked[metric].isna().any():
+            continue
+        best = ranked.sort_values(
             [metric, "created_at"], ascending=False, kind="mergesort"
         ).head(1)
         if not best.empty:
@@ -629,7 +633,8 @@ def _read_run(index_row: pd.Series, directory: Path) -> _Run:
     has_daily = (directory / "oos_daily.csv").exists()
     if command_name == "sweep-signal":
         results = _load_csv_file(results_path, description="run results")
-        return _Run({**base_row, **_summarize_sweep_run(results)}, results)
+        ranked = rank_sweep_candidates(validate_parameter_sweep_results(results))
+        return _Run({**base_row, **_summarize_sweep_run(ranked)}, ranked)
     if command_name != "walk-forward-signal":
         raise WorkflowError(f"Unsupported command in runs.csv: {command_name}")
 
@@ -688,21 +693,9 @@ def _build_compare_run_detail_section(
     raise WorkflowError(f"Unsupported command in runs.csv: {command_name}")
 
 
-def _summarize_sweep_run(results: pd.DataFrame) -> dict[str, Any]:
-    """Summarize one sweep run from its results table."""
-    required_columns = [
-        "parameter_value",
-        "cumulative_return",
-        "sharpe_ratio",
-        "mean_ic",
-    ]
-    _ensure_required_columns(results, required_columns, description="sweep results")
-
-    dataset = results.copy()
-    for column in required_columns:
-        dataset[column] = pd.to_numeric(dataset[column], errors="coerce")
-    best_index = dataset["cumulative_return"].idxmax()
-    best_row = dataset.loc[best_index]
+def _summarize_sweep_run(ranked: pd.DataFrame) -> dict[str, Any]:
+    """Use the same winning candidate as the detailed comparison table."""
+    best_row = ranked.iloc[0]
     return {
         "summary_parameter_values": _format_compact_numeric(best_row["parameter_value"]),
         "summary_scope": "best_in_sample_candidate",
@@ -755,18 +748,8 @@ def _format_sweep_top_candidates_section(
     results: pd.DataFrame,
     top_k: int,
 ) -> str:
-    """Format the top-k in-sample sweep candidates for one compared run."""
-    dataset = validate_parameter_sweep_results(results)
-    top_candidates = (
-        dataset.sort_values(
-            ["cumulative_return", "sharpe_ratio", "mean_ic", "parameter_value"],
-            ascending=[False, False, False, True],
-            kind="mergesort",
-        )
-        .head(top_k)
-        .reset_index(drop=True)
-    )
-    formatted = top_candidates.loc[
+    """Format the first k rows of a validated, ranked sweep."""
+    formatted = results.head(top_k).loc[
         :,
         [
             "parameter_value",
@@ -789,7 +772,7 @@ def _format_sweep_top_candidates_section(
         [
             f"Sweep Top Candidates: {run_id}",
             f"Parameter: {parameter}",
-            f"Candidates Shown: {len(formatted)}/{len(dataset)}",
+            f"Candidates Shown: {len(formatted)}/{len(results)}",
             formatted.to_string(index=False),
         ]
     )
@@ -873,7 +856,7 @@ def _load_csv_file(path: Path, *, description: str) -> pd.DataFrame:
     if not path.exists() or not path.is_file():
         raise WorkflowError(f"{description} file does not exist: {path}")
     try:
-        dataset = read_csv_round_trip(path)
+        dataset = read_csv_round_trip(path, keep_default_na=False, na_values=[""])
     except (OSError, pd.errors.ParserError) as exc:
         raise WorkflowError(f"Failed to read {description} file: {path}") from exc
     if dataset.empty:
