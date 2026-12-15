@@ -133,6 +133,8 @@ def test_replay_jobs_share_only_this_runs_artifact_and_omit_original_inputs():
     assert "needs: export-experiments" in consumer
     assert "artifact-ids: ${{ needs.export-experiments.outputs.artifact }}" in consumer
     assert "digest-mismatch: error" in consumer
+    assert "skip-decompress: true" in consumer
+    assert '--bundles "$RUNNER_TEMP"/incoming/*' in consumer
     assert "test ! -e configs" in consumer and "test ! -e data" in consumer
     assert "ci_experiment_replay.py replay" in consumer
     assert "verification.json" in consumer and "report.txt" in consumer

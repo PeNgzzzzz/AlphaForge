@@ -142,6 +142,8 @@ jobs:
           artifact-ids: ${{ needs.export-experiments.outputs.artifact }}
           merge-multiple: true
           digest-mismatch: error
+          # Keep digest verification and bypass the Node unzipper's deprecated Buffer().
+          skip-decompress: true
           path: ${{ runner.temp }}/incoming
       - name: Verify migration, results and expected version differences
         env:
@@ -149,7 +151,7 @@ jobs:
         run: |
           python -m pip check
           python -I -B scripts/ci_experiment_replay.py replay \
-            --bundles "$RUNNER_TEMP/incoming" --case "$SCENARIO" \
+            --bundles "$RUNNER_TEMP"/incoming/* --case "$SCENARIO" \
             --output "$RUNNER_TEMP/replay-reports"
       - name: Keep verification evidence
         if: ${{ !cancelled() }}

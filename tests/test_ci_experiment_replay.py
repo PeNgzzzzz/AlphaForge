@@ -8,6 +8,7 @@ import json
 from pathlib import Path
 import shutil
 import subprocess
+from zipfile import ZipFile
 
 import pytest
 
@@ -52,6 +53,36 @@ def test_reference_pins_must_cover_the_whole_runtime_lock_exactly(tmp_path):
         lock.write_text(changed)
         with pytest.raises(replay.ReplayError, match="runtime pins"):
             replay._check_reference_lock(lock, reference)
+
+
+def test_downloaded_artifact_preserves_the_two_bundles_without_using_its_filename(tmp_path):
+    artifact = tmp_path / "artifact"
+    payloads = {"walk-forward.zip": b"walk-forward\x00", "sweep.zip": b"sweep\xff"}
+    with ZipFile(artifact, "w") as archive:
+        for name, data in payloads.items():
+            archive.writestr(name, data)
+    target = tmp_path / "incoming"
+    replay._unpack_artifact(artifact, target)
+    assert {p.name: p.read_bytes() for p in target.iterdir()} == payloads
+
+
+@pytest.mark.parametrize("extra", [None, "sweep.zip", "../outside.zip", "other.zip"])
+def test_reject_incomplete_duplicate_or_extra_members_before_writing(tmp_path, extra):
+    artifact = tmp_path / "artifact.zip"
+    with ZipFile(artifact, "w") as archive:
+        archive.writestr("sweep.zip", b"sweep")
+        if extra is not None:
+            archive.writestr("walk-forward.zip", b"walk-forward")
+            if extra == "sweep.zip":
+                with pytest.warns(UserWarning, match="Duplicate name"):
+                    archive.writestr(extra, b"duplicate")
+            else:
+                archive.writestr(extra, b"unexpected")
+    target = tmp_path / "incoming"
+    with pytest.raises(replay.ReplayError, match="artifact members"):
+        replay._unpack_artifact(artifact, target)
+    assert not target.exists()
+    assert not (tmp_path / "outside.zip").exists()
 
 
 @pytest.fixture(scope="module")

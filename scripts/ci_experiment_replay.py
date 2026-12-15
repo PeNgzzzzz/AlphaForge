@@ -201,11 +201,24 @@ def _manifest(path: Path) -> dict[str, Any]:
         return json.loads(archive.read("manifest.json"))
 
 
+def _unpack_artifact(artifact: Path, destination: Path) -> None:
+    """Accept exactly the two original bundles from the digest-checked Actions ZIP."""
+    expected = sorted(f"{name}.zip" for name in EXPERIMENTS)
+    with ZipFile(artifact) as archive:
+        _expect("artifact members", sorted(archive.namelist()), expected)
+        destination.mkdir()
+        for name in expected:
+            archive.extract(name, destination)
+
+
 def replay_bundles(bundles: Path, output: Path, case: str) -> None:
     """Import, move the index, replay, then compare the re-exported payload hashes."""
     output.mkdir(parents=True, exist_ok=False)
     with TemporaryDirectory(dir=output.parent) as temp:
         work = Path(temp)
+        if bundles.is_file():
+            _unpack_artifact(bundles, work / "bundles")
+            bundles = work / "bundles"
         root = work / "imported"
         ids = {}
         for name in EXPERIMENTS:
@@ -238,8 +251,10 @@ def main() -> None:
     commands = parser.add_subparsers(dest="command", required=True)
     producer = commands.add_parser("export")
     consumer = commands.add_parser("replay", help="Execute only trusted same-workflow snapshots.")
-    for command in (producer, consumer):
-        command.add_argument("--bundles", type=Path, required=True)
+    producer.add_argument("--bundles", type=Path, required=True)
+    consumer.add_argument(
+        "--bundles", type=Path, required=True, help="Local bundle directory or raw Actions ZIP.",
+    )
     consumer.add_argument("--case", choices=CASES, required=True)
     consumer.add_argument("--output", type=Path, required=True, help="New report directory.")
     args = parser.parse_args()

@@ -1615,9 +1615,16 @@ Every expected mismatch requires exit code 1 **and** a fresh
 `verification.json` identifying exactly the expected differences.
 A crash, missing ledger, extra change or unexpected success fails the check.
 
-The receiver uses the current workflow's artifact ID and rejects
+The receiver uses the producing job's artifact ID and rejects
 [download digest mismatches](https://github.com/actions/download-artifact/blob/v8.0.2/action.yml).
-It verifies with installed code before executing archived sources.
+It downloads the raw artifact with `skip-decompress: true` to avoid the
+[Node extraction warning](https://github.com/actions/toolkit/issues/2003).
+Before writing any bundles, the Python driver checks that the outer ZIP
+contains exactly one `sweep.zip` and one `walk-forward.zip`. It then
+checks the imported results with installed code before running saved code.
+Local `replay --bundles` accepts either this outer ZIP or the directory
+created by `export`.
+
 Use this script only with trusted ZIPs you just generated. The added
 comment simulates a later source revision. This test does not establish
 compatibility with arbitrary releases or authenticate third-party archives.
