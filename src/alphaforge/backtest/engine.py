@@ -57,24 +57,30 @@ def prepare_daily_backtest_panel(
     - ``target_weight`` on date ``t`` is observed at the close of ``t``
     - ``signal_delayed_target_weight`` on date ``t`` is the signal-delayed target
     - ``delayed_target_weight`` on date ``t`` is the fill-timing-adjusted desired allocation
+    - ``delayed_target_date`` is the symbol's close that supplied that target
     - ``is_base_rebalance_date`` is the date-level rebalance schedule
     - ``is_rebalance_date`` is the row-level schedule after optional staggering
+    - ``previous_effective_weight`` is the prior close's drifted weight before trading
     - ``short_constrained_target_weight`` clips negative desired allocations
       to zero when an explicit shortable flag says the row is not shortable
-    - ``tradability_constrained_target_weight`` keeps the previous effective
+    - ``tradability_constrained_target_weight`` keeps the drifted pre-trade
       weight when an explicit tradable flag says the row cannot trade
-    - ``direction_constrained_target_weight`` keeps the previous effective
+    - ``direction_constrained_target_weight`` keeps the drifted pre-trade
       weight when explicit buy/sell flags block the desired trade direction
     - ``partial_rebalance_target_weight`` moves only a configured fraction from
-      the previous effective weight toward the constrained target on rebalance rows
+      the drifted pre-trade weight toward the constrained target on rebalance rows
     - ``execution_horizon_target_weight`` moves toward the constrained target
       over multiple close-to-close periods when an execution horizon is configured
+    - participation caps for return ``t`` use the symbol's previous observed
+      close times volume, with zero capacity on its first observation
     - ``executed_weight`` on date ``t`` applies the rebalance schedule,
       short availability, tradability, direction-specific execution flags,
       partial rebalance fraction, execution horizon, row-level trade /
       participation limits, trade clipping, turnover limit, and optional period
       turnover budget
     - ``effective_weight`` on date ``t`` is the executed allocation used for return ``t``
+    - ``post_return_weight`` marks that allocation to market after return ``t``
+      using gross portfolio growth and zero interest on residual cash
     - ``gross_implementation_shortfall`` compares the return from the
       fill-timing-adjusted target weight to the realized gross return before
       transaction and borrow costs
@@ -198,6 +204,9 @@ def prepare_daily_backtest_panel(
     panel["fill_timing"] = fill_timing
     panel["fill_delay_periods"] = fill_delay_periods
     panel["execution_delay_periods"] = execution_delay
+    panel["delayed_target_date"] = panel.groupby("symbol", sort=False)["date"].shift(
+        execution_delay
+    )
     panel["delayed_target_weight"] = target_weight_by_symbol.shift(
         execution_delay
     ).fillna(
@@ -239,6 +248,8 @@ def prepare_daily_backtest_panel(
     panel["previous_effective_weight"] = 0.0
     panel["executed_weight"] = 0.0
     panel["effective_weight"] = 0.0
+    panel["post_return_weight"] = 0.0
+    panel["gross_return_contribution"] = 0.0
     panel["desired_weight_change"] = 0.0
     panel["weight_change"] = 0.0
     panel["target_turnover_contribution"] = 0.0
@@ -267,16 +278,19 @@ def prepare_daily_backtest_panel(
     panel["turnover_budget_remaining_after"] = np.nan
     panel["turnover_budget_applied"] = False
 
-    previous_effective_by_symbol: dict[str, float] = {}
+    held_weights: dict[str, float] = {}
     execution_horizon_target_by_symbol: dict[str, float] = {}
     execution_horizon_remaining_by_symbol: dict[str, int] = {}
     turnover_budget_remaining_by_period: dict[str, float] = {}
     for date in panel["date"].drop_duplicates().sort_values():
         date_mask = panel["date"] == date
         day_symbols = panel.loc[date_mask, "symbol"]
-        previous_effective_weight = (
-            day_symbols.map(previous_effective_by_symbol).fillna(0.0).astype(float)
-        )
+        missing = held_weights.keys() - set(day_symbols)
+        if missing:
+            raise BacktestError(
+                f"{date.date()}: missing prices for held symbols: {', '.join(sorted(missing))}."
+            )
+        previous_effective_weight = day_symbols.map(held_weights).fillna(0.0).astype(float)
         delayed_target_weight = panel.loc[date_mask, "delayed_target_weight"].astype(
             float
         )
@@ -577,9 +591,28 @@ def prepare_daily_backtest_panel(
         )
         panel.loc[date_mask, "turnover_budget_applied"] = turnover_budget_applied
 
-        previous_effective_by_symbol.update(
-            zip(day_symbols.tolist(), executed_weight.astype(float).tolist())
-        )
+        # Only trades change units. Mark them to market *after* earning today's
+        # return. Fees are a separate deduction from net returns in run_daily_backtest.
+        asset_returns = panel.loc[date_mask, "asset_return"].fillna(0.0).to_numpy()
+        weights = executed_weight.to_numpy()
+        contributions = weights * asset_returns
+        gross_growth = 1.0 + contributions.sum()
+        if not np.isfinite(gross_growth) or gross_growth <= 0.0:
+            raise BacktestError(
+                f"{date.date()}: gross portfolio growth must be finite and positive "
+                "to carry positions forward."
+            )
+        # Form the ratio first so identical asset and portfolio growth leave
+        # the weight exactly unchanged, without creating a rounding order.
+        relative_growth = (1.0 + asset_returns) / gross_growth
+        post_return_weights = weights * relative_growth
+        panel.loc[date_mask, "gross_return_contribution"] = contributions
+        panel.loc[date_mask, "post_return_weight"] = post_return_weights
+        held_weights = {
+            symbol: weight
+            for symbol, weight in zip(day_symbols, post_return_weights)
+            if weight != 0.0
+        }
         if execution_horizon_periods > 1:
             for row_index, symbol in zip(
                 execution_horizon_remaining_periods.index,
@@ -603,9 +636,6 @@ def prepare_daily_backtest_panel(
                     execution_horizon_target_by_symbol.pop(symbol, None)
                     execution_horizon_remaining_by_symbol.pop(symbol, None)
 
-    panel["gross_return_contribution"] = (
-        panel["effective_weight"] * panel["asset_return"].fillna(0.0)
-    )
     panel["target_return_contribution"] = (
         panel["delayed_target_weight"] * panel["asset_return"].fillna(0.0)
     )
@@ -651,8 +681,14 @@ def run_daily_backtest(
     turnover_budget: float | None = None,
     turnover_budget_frequency: str = "monthly",
     initial_nav: float = 1.0,
-) -> pd.DataFrame:
-    """Run a conservative daily close-to-close backtest from target weights."""
+    return_panel: bool = False,
+) -> pd.DataFrame | tuple[pd.DataFrame, pd.DataFrame]:
+    """Run a daily backtest from target weights.
+
+    With ``return_panel=True``, return the daily results and their underlying
+    per-symbol panel, including trading and borrow cost contributions and
+    the effective rates of variable commission and slippage models.
+    """
     signal_delay = _normalize_positive_int(signal_delay, parameter_name="signal_delay")
     fill_timing = _normalize_fill_timing(fill_timing)
     rebalance_frequency = _normalize_rebalance_frequency(rebalance_frequency)
@@ -749,7 +785,7 @@ def run_daily_backtest(
         * (market_impact_bps_per_turnover * panel["turnover_contribution"])
         / 10_000.0
     )
-    panel["transaction_cost_contribution"] = (
+    panel["trading_cost_contribution"] = (
         panel["commission_cost_contribution"]
         + panel["slippage_cost_contribution"]
         + panel["market_impact_cost_contribution"]
@@ -760,7 +796,7 @@ def run_daily_backtest(
         source="daily backtest input",
     )
     panel["transaction_cost_contribution"] = (
-        panel["transaction_cost_contribution"] + panel["borrow_cost_contribution"]
+        panel["trading_cost_contribution"] + panel["borrow_cost_contribution"]
     )
     daily = (
         panel.groupby("date", sort=True)
@@ -863,6 +899,13 @@ def run_daily_backtest(
     daily["gross_nav"] = initial_nav * (1.0 + daily["gross_return"]).cumprod()
     daily["net_nav"] = initial_nav * (1.0 + daily["net_return"]).cumprod()
 
+    if return_panel:
+        # Keep the actual pricing inputs, including rows with no executions.
+        if commission_bps_column is not None:
+            panel["commission_rate_bps"] = commission_bps_values
+        if slippage_bps_column is not None or liquidity_bucket_column is not None:
+            panel["slippage_rate_bps"] = slippage_bps_values
+        return daily, panel
     return daily
 
 
@@ -1468,17 +1511,19 @@ def _prepare_participation_trade_weight_limit(
     max_participation_rate: float | None,
     participation_notional: float | None,
 ) -> pd.Series:
-    """Convert daily realized volume participation into a weight-level trade cap."""
+    """Limit trades using dollar volume known at the start of the return interval."""
     if max_participation_rate is None:
         return pd.Series(float("inf"), index=panel.index, dtype="float64")
     if participation_notional is None:
         raise BacktestError(
             "participation_notional is required when max_participation_rate is set."
         )
-    dollar_volume = panel["close"] * panel["volume"]
-    return (dollar_volume * max_participation_rate / participation_notional).astype(
-        float
+    dollar_volume = panel["close"].astype(float) * panel["volume"]
+    # Each symbol's first row has no historical liquidity estimate.
+    prior_dollar_volume = dollar_volume.groupby(panel["symbol"], sort=False).shift(
+        1, fill_value=0.0
     )
+    return prior_dollar_volume * max_participation_rate / participation_notional
 
 
 def _prepare_max_trade_weight_values(

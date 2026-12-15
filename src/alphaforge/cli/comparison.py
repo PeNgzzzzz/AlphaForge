@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 import json
+import math
 from pathlib import Path
 from typing import Any
 
@@ -12,18 +14,27 @@ from alphaforge.analytics import (
     validate_parameter_sweep_results,
     validate_walk_forward_results,
 )
-from alphaforge.cli.artifacts import (
-    load_run_index,
-    write_artifact_bundle,
-    write_json,
-)
+from alphaforge.analytics.walk_forward import format_benchmark_folds
+from alphaforge.cli.artifacts import indexed_run_directory, load_run_index, write_artifact_bundle
 from alphaforge.cli.charts import write_compare_chart_bundle
+from alphaforge.cli.dependency_lock import read_dependency_lock
 from alphaforge.cli.errors import WorkflowError
+from alphaforge.cli.experiment_fingerprints import comparison_fingerprints, differing_entries
 from alphaforge.cli.reports import (
     _format_number_or_nan,
     _format_percent_or_nan,
 )
 from alphaforge.cli.validation import normalize_positive_int
+from alphaforge.cli.walk_forward_comparison import (
+    WALK_FORWARD_RANKS,
+    compare_conditions,
+    format_walk_forward_comparison,
+    ranking_issues,
+    require_comparable,
+    walk_forward_metrics,
+)
+from alphaforge.cli.walk_forward_report import load_walk_forward_report
+from alphaforge.common.csv_io import read_csv_round_trip
 from alphaforge.common.validation import (
     normalize_choice_string as _common_choice_string,
     require_columns as _common_require_columns,
@@ -35,9 +46,28 @@ __all__ = [
     "compare_indexed_runs",
     "format_run_index_table",
     "list_indexed_runs",
+    "prepare_run_comparison",
     "rank_compare_runs",
     "write_compare_artifact_bundle",
 ]
+
+
+@dataclass(frozen=True)
+class RunComparison:
+    """One validated snapshot shared by the terminal and artifact writers."""
+
+    results: pd.DataFrame
+    report_text: str
+    additional_tables: dict[str, pd.DataFrame]
+    selection_checks: dict[str, Any] | None = None
+
+
+@dataclass(frozen=True)
+class _Run:
+    summary: dict[str, Any]
+    results: pd.DataFrame
+    stability: pd.DataFrame | None = None
+    sensitivity: pd.DataFrame | None = None
 
 
 def write_compare_artifact_bundle(
@@ -46,17 +76,27 @@ def write_compare_artifact_bundle(
     results: pd.DataFrame,
     report_text: str,
     metadata: dict[str, Any],
+    additional_tables: dict[str, pd.DataFrame] | None = None,
 ) -> dict[str, Any]:
     """Write one compare-runs artifact bundle plus static multi-run charts."""
-    artifact_paths = write_artifact_bundle(
-        artifact_dir,
-        results=results,
-        report_text=report_text,
-        metadata=metadata,
-    )
+    destination = Path(artifact_dir)
+    previous = destination / "metadata.json"
+    if previous.is_file():
+        saved = _load_json_file(previous, description="existing artifact metadata")
+        if not isinstance(saved, dict) or saved.get("command") != "compare-runs":
+            raise WorkflowError("Choose a separate comparison directory to preserve the source runs.")
+    if "artifact_dir" in results and destination.resolve() in {
+        Path(path).resolve() for path in results["artifact_dir"]
+    }:
+        raise WorkflowError("Choose a separate comparison directory to preserve the source runs.")
+    for name in ("parameter_stability", "oos_cost_sensitivity"):
+        if (destination / f"{name}.csv").exists() and name not in (additional_tables or {}):
+            raise WorkflowError(
+                f"Choose a separate comparison directory to avoid retaining an outdated {name}.csv."
+            )
     chart_bundle = write_compare_chart_bundle(
         results,
-        output_dir=Path(artifact_paths["artifact_dir"]) / "charts",
+        output_dir=destination / "charts",
     )
     enriched_metadata = dict(metadata)
     enriched_metadata["chart_bundle"] = {
@@ -65,7 +105,10 @@ def write_compare_artifact_bundle(
         "chart_count": chart_bundle["chart_count"],
         "charts": chart_bundle["charts"],
     }
-    write_json(enriched_metadata, artifact_paths["metadata_path"])
+    artifact_paths = write_artifact_bundle(
+        artifact_dir, results=results, report_text=report_text,
+        metadata=enriched_metadata, additional_tables=additional_tables,
+    )
     artifact_paths["chart_dir"] = chart_bundle["chart_dir"]
     artifact_paths["chart_manifest_path"] = chart_bundle["manifest_path"]
     return artifact_paths
@@ -131,6 +174,10 @@ def list_indexed_runs(
         limit = normalize_positive_int(limit, parameter_name="limit")
         dataset = dataset.head(limit)
 
+    if "dependency_lock_sha256" in dataset:
+        dataset["artifact_dir"] = [
+            str(indexed_run_directory(experiment_root, row)) for _, row in dataset.iterrows()
+        ]
     columns = [
         "run_id",
         "created_at",
@@ -140,6 +187,7 @@ def list_indexed_runs(
         "selection_metric",
         "row_count",
         "overall_cumulative_return",
+        *[key for key in _HASH_COLUMNS if key in dataset],
         "artifact_dir",
     ]
     return dataset.loc[:, columns].reset_index(drop=True)
@@ -154,24 +202,25 @@ def rank_compare_runs(
     rank_weights: dict[str, float] | None = None,
 ) -> pd.DataFrame:
     """Rank filtered runs by one or more enriched comparison metrics."""
-    normalized_rank_by = _normalize_compare_rank_by(rank_by)
-    normalized_rank_weights = _normalize_compare_rank_weights(
-        normalized_rank_by,
-        rank_weights=rank_weights,
+    dataset = list_indexed_runs(
+        experiment_root, command_name=command_name, parameter_name=parameter_name
     )
-    dataset = load_run_index(experiment_root).copy()
-
-    if command_name is not None:
-        dataset = dataset.loc[dataset["command"] == command_name].copy()
-    if parameter_name is not None:
-        dataset = dataset.loc[dataset["parameter"] == parameter_name].copy()
-    if dataset.empty:
-        raise WorkflowError("No indexed runs match the requested filters.")
-
     compared = compare_indexed_runs(
         experiment_root,
         run_ids=dataset["run_id"].astype(str).tolist(),
-    ).copy()
+    )
+    return _rank_compared_runs(compared, rank_by=rank_by, rank_weights=rank_weights)
+
+
+def _rank_compared_runs(
+    compared: pd.DataFrame, *, rank_by: list[str], rank_weights: dict[str, float] | None,
+) -> pd.DataFrame:
+    normalized_rank_by = _normalize_compare_rank_by(rank_by)
+    normalized_rank_weights = _normalize_compare_rank_weights(
+        normalized_rank_by, rank_weights=rank_weights,
+    )
+    require_comparable(compared, metrics=normalized_rank_by)
+    compared = compared.copy()
     rank_columns = []
     for metric in normalized_rank_by:
         compared[metric] = pd.to_numeric(compared[metric], errors="coerce")
@@ -226,16 +275,27 @@ def compare_indexed_runs(
     run_ids: list[str],
 ) -> pd.DataFrame:
     """Select specific indexed runs and enrich them with bundle-level summary metrics."""
-    subset = _select_indexed_runs_for_comparison(
-        experiment_root,
-        run_ids=run_ids,
-    )
+    runs = _read_runs(experiment_root, run_ids)
+    return _summary_table(runs)
 
-    rows = [
-        _build_compared_run_row(row)
-        for _, row in subset.iterrows()
-    ]
-    return pd.DataFrame(rows)
+
+def _read_runs(experiment_root: str | Path, run_ids: list[str]) -> list[_Run]:
+    subset = _select_indexed_runs_for_comparison(experiment_root, run_ids=run_ids)
+    return [_read_run(row, indexed_run_directory(experiment_root, row)) for _, row in subset.iterrows()]
+
+
+def _summary_table(runs: list[_Run]) -> pd.DataFrame:
+    results = pd.DataFrame([run.summary for run in runs])
+    if "_code_files" in results:
+        # Retain changed paths without copying every source manifest into results.csv.
+        changed = differing_entries(results.pop("_code_files").dropna().tolist())
+        if changed:
+            results["code_changed_files"] = json.dumps(changed)
+    conditions = compare_conditions(results)
+    if conditions["status"] != "not_applicable":
+        results["comparison_status"] = conditions["status"]
+        results["comparison_issues"] = ",".join(conditions["reasons"])
+    return results
 
 
 def build_compare_runs_report(
@@ -245,42 +305,107 @@ def build_compare_runs_report(
     sweep_top_k: int = 3,
 ) -> str:
     """Render a compare-runs report with one summary table plus command-specific details."""
-    subset = _select_indexed_runs_for_comparison(
-        experiment_root,
-        run_ids=run_ids,
-    )
-    sweep_top_k = normalize_positive_int(
-        sweep_top_k,
-        parameter_name="sweep_top_k",
-    )
+    return prepare_run_comparison(
+        experiment_root, run_ids=run_ids, sweep_top_k=sweep_top_k,
+    ).report_text
 
-    summary_rows: list[dict[str, Any]] = []
-    detail_sections: list[str] = []
-    for _, row in subset.iterrows():
-        metadata, results = _load_compared_run_bundle(row)
-        summary_rows.append(
-            _build_compared_run_row_from_bundle(
-                row,
-                metadata=metadata,
-                results=results,
-            )
-        )
-        detail_sections.append(
-            _build_compare_run_detail_section(
-                row,
-                results=results,
-                sweep_top_k=sweep_top_k,
-            )
-        )
 
-    sections = [format_run_index_table(pd.DataFrame(summary_rows), title="Compared Runs")]
-    sections.extend(detail_sections)
-    return "\n\n".join(sections)
+def prepare_run_comparison(
+    experiment_root: str | Path,
+    *,
+    run_ids: list[str],
+    sweep_top_k: int = 3,
+    rank_by: list[str] | None = None,
+    rank_weights: dict[str, float] | None = None,
+    sort_by_return: bool = False,
+    ascending: bool = False,
+    limit: int | None = None,
+    strict: bool = False,
+) -> RunComparison:
+    """Read each bundle once and check performance-based selection before truncation."""
+    sweep_top_k = normalize_positive_int(sweep_top_k, parameter_name="sweep_top_k")
+    if limit is not None:
+        limit = normalize_positive_int(limit, parameter_name="limit")
+        if rank_by is None and not sort_by_return:
+            run_ids = run_ids[:limit]
+    runs = _read_runs(experiment_root, run_ids)
+    results = _summary_table(runs)
+    if strict:
+        require_comparable(results)
+    sections = []
+    selection_checks = None
+    if rank_by is not None or sort_by_return:
+        selection_checks = {
+            "run_count": len(results),
+            "run_ids": results["run_id"].tolist(),
+            **compare_conditions(results),
+        }
+        if rank_by is not None:
+            ordered = _rank_compared_runs(results, rank_by=rank_by, rank_weights=rank_weights)
+            ordered = ordered.iloc[:limit]
+            sections.append(format_run_index_table(ordered, title="Ranked Compare Selection"))
+        else:
+            require_comparable(results, metrics=["summary_cumulative_return"])
+            ordered = results.sort_values(
+                "summary_cumulative_return", ascending=ascending, kind="mergesort",
+            ).iloc[:limit]
+        by_id = {run.summary["run_id"]: run for run in runs}
+        runs = [by_id[run_id] for run_id in ordered["run_id"]]
+        results = _summary_table(runs)
+        if rank_by is not None:
+            # Preserve ranks in the full eligible pool rather than recomputing them after --limit.
+            for column in ordered.columns.difference(results.columns, sort=False):
+                results[column] = ordered[column].to_numpy()
+
+    tables = _comparison_tables(runs)
+    headline = [
+        "run_id", "command", "parameter", "candidate_values", "selection_metric",
+        "summary_scope", "summary_parameter_values", "summary_cumulative_return",
+        "summary_sharpe_ratio", "summary_mean_ic",
+    ]
+    sections.append(format_run_index_table(results[headline], title="Compared Runs"))
+    if selection_checks is not None and selection_checks["status"] != "not_applicable":
+        sections.append(
+            f"Before limit: {selection_checks['run_count']} runs, {selection_checks['status']}."
+        )
+        if selection_checks["reasons"] and len(runs) < selection_checks["run_count"]:
+            sections.extend(
+                f"{key} before limit: {reason}" for key, reason in selection_checks["reasons"].items()
+            )
+    if "comparison_status" in results:
+        sections.append(format_walk_forward_comparison(results, tables))
+    for run in runs:
+        sections.append(_build_compare_run_detail_section(
+            run.summary, results=run.results, sweep_top_k=sweep_top_k,
+        ))
+    return RunComparison(results, "\n\n".join(sections), tables, selection_checks)
+
+
+def _comparison_tables(runs: list[_Run]) -> dict[str, pd.DataFrame]:
+    tables = {}
+    for name, field in (("parameter_stability", "stability"), ("oos_cost_sensitivity", "sensitivity")):
+        frames = {}
+        for run in runs:
+            table = getattr(run, field)
+            if table is not None:
+                frames[run.summary["run_id"]] = table
+        if frames:
+            combined = pd.concat(frames, names=["run_id", "row"])
+            tables[name] = combined.droplevel("row").reset_index()
+    return tables
+
+
+_HASH_COLUMNS = (
+    "data_sha256", "code_sha256", "environment_sha256", "universe_sha256", "dependency_lock_sha256",
+)
 
 
 def format_run_index_table(frame: pd.DataFrame, *, title: str) -> str:
     """Format a run index query result as plain text."""
     dataset = frame.copy()
+    for key in _HASH_COLUMNS:
+        if key in dataset:
+            dataset[key] = dataset[key].astype("string").str[:12].fillna("N/A")
     if "row_count" in dataset.columns:
         dataset["row_count"] = pd.to_numeric(dataset["row_count"], errors="coerce").map(
             lambda value: "NaN" if pd.isna(value) else str(int(value))
@@ -319,13 +444,16 @@ def _summarize_compare_artifact_results(results: pd.DataFrame) -> dict[str, Any]
     """Summarize the headline outputs from a compare-runs result table."""
     if results.empty:
         return {
+            "comparability": compare_conditions(results),
             "commands": [],
             "summary_scopes": [],
             "best_run_by_cumulative_return": None,
             "best_run_by_mean_ic": None,
         }
 
+    conditions = compare_conditions(results)
     summary: dict[str, Any] = {
+        "comparability": conditions,
         "commands": sorted(results["command"].dropna().astype(str).unique().tolist())
         if "command" in results.columns
         else [],
@@ -338,66 +466,23 @@ def _summarize_compare_artifact_results(results: pd.DataFrame) -> dict[str, Any]
         "best_run_by_mean_ic": None,
     }
 
-    if "summary_cumulative_return" in results.columns:
-        sorted_by_return = results.assign(
-            summary_cumulative_return=pd.to_numeric(
-                results["summary_cumulative_return"],
-                errors="coerce",
-            )
-        ).sort_values(
-            ["summary_cumulative_return", "created_at"],
-            ascending=[False, False],
-            kind="mergesort",
-        )
-        sorted_by_return = sorted_by_return.loc[
-            sorted_by_return["summary_cumulative_return"].notna()
-        ]
-        if not sorted_by_return.empty:
-            summary["best_run_by_cumulative_return"] = _dataframe_records(
-                sorted_by_return.loc[
-                    :,
-                    [
-                        column
-                        for column in [
-                            "run_id",
-                            "command",
-                            "summary_scope",
-                            "summary_cumulative_return",
-                            "summary_sharpe_ratio",
-                            "summary_mean_ic",
-                        ]
-                        if column in sorted_by_return.columns
-                    ],
-                ].head(1)
-            )[0]
-
-    if "summary_mean_ic" in results.columns:
-        sorted_by_ic = results.assign(
-            summary_mean_ic=pd.to_numeric(results["summary_mean_ic"], errors="coerce")
-        ).sort_values(
-            ["summary_mean_ic", "created_at"],
-            ascending=[False, False],
-            kind="mergesort",
-        )
-        sorted_by_ic = sorted_by_ic.loc[sorted_by_ic["summary_mean_ic"].notna()]
-        if not sorted_by_ic.empty:
-            summary["best_run_by_mean_ic"] = _dataframe_records(
-                sorted_by_ic.loc[
-                    :,
-                    [
-                        column
-                        for column in [
-                            "run_id",
-                            "command",
-                            "summary_scope",
-                            "summary_cumulative_return",
-                            "summary_sharpe_ratio",
-                            "summary_mean_ic",
-                        ]
-                        if column in sorted_by_ic.columns
-                    ],
-                ].head(1)
-            )[0]
+    if conditions["status"] == "single_run":
+        return summary
+    columns = [
+        "run_id", "command", "summary_scope", "summary_cumulative_return",
+        "summary_sharpe_ratio", "summary_mean_ic",
+    ]
+    for field in ("cumulative_return", "mean_ic"):
+        metric = f"summary_{field}"
+        if metric not in results or ranking_issues(conditions, [metric]):
+            continue
+        ranked = results.copy()
+        ranked[metric] = pd.to_numeric(ranked[metric], errors="coerce")
+        best = ranked.dropna(subset=[metric]).sort_values(
+            [metric, "created_at"], ascending=False, kind="mergesort"
+        ).head(1)
+        if not best.empty:
+            summary[f"best_run_by_{field}"] = _dataframe_records(best.filter(items=columns))[0]
 
     return summary
 
@@ -426,6 +511,8 @@ def _select_indexed_runs_for_comparison(
 
     dataset = load_run_index(experiment_root).copy()
     subset = dataset.loc[dataset["run_id"].isin(normalized_run_ids)].copy()
+    if subset["run_id"].duplicated().any():
+        raise WorkflowError("Selected run_id values must be unique in runs.csv.")
 
     missing_run_ids = [
         run_id for run_id in normalized_run_ids if run_id not in set(subset["run_id"])
@@ -450,6 +537,7 @@ def _normalize_compare_rank_by(rank_by: list[str]) -> list[str]:
         "summary_cumulative_return",
         "summary_sharpe_ratio",
         "summary_mean_ic",
+        *WALK_FORWARD_RANKS,
     }
     normalized: list[str] = []
     seen: set[str] = set()
@@ -497,12 +585,12 @@ def _normalize_compare_rank_weights(
     total_weight = 0.0
     for metric in rank_by:
         weight = rank_weights[metric]
-        if pd.isna(weight) or weight <= 0:
+        if not math.isfinite(weight) or weight <= 0:
             raise WorkflowError("rank_weights values must be positive finite numbers.")
         normalized[metric] = float(weight)
         total_weight += float(weight)
 
-    if total_weight <= 0:
+    if not math.isfinite(total_weight) or total_weight <= 0:
         raise WorkflowError("rank_weights values must sum to a positive number.")
 
     return {
@@ -511,23 +599,16 @@ def _normalize_compare_rank_weights(
     }
 
 
-def _build_compared_run_row(index_row: pd.Series) -> dict[str, Any]:
-    """Build a richer comparison row by reading a run's bundle files."""
-    metadata, results = _load_compared_run_bundle(index_row)
-    return _build_compared_run_row_from_bundle(
-        index_row,
-        metadata=metadata,
-        results=results,
-    )
-
-
-def _build_compared_run_row_from_bundle(
-    index_row: pd.Series,
-    *,
-    metadata: dict[str, Any],
-    results: pd.DataFrame,
-) -> dict[str, Any]:
-    """Build one summary row from already-loaded run bundle artifacts."""
+def _read_run(index_row: pd.Series, directory: Path) -> _Run:
+    """Check the indexed identity before using any figures from the saved portfolio."""
+    path = directory / "metadata.json"
+    results_path = directory / "results.csv"
+    metadata = _load_json_file(path, description="run metadata")
+    if not isinstance(metadata, dict):
+        raise WorkflowError(f"Expected a JSON object in {path}.")
+    for key in ("run_id", "command", "parameter"):
+        if key in metadata and metadata[key] != index_row[key]:
+            raise WorkflowError(f"runs.csv disagrees with {path} on {key}.")
     base_row = {
         "run_id": str(index_row["run_id"]),
         "created_at": str(index_row["created_at"]),
@@ -535,41 +616,52 @@ def _build_compared_run_row_from_bundle(
         "config": str(index_row["config"]),
         "parameter": str(index_row["parameter"]),
         "candidate_values": _stringify_candidate_values(metadata.get("values")),
-        "selection_metric": _stringify_optional_text(index_row.get("selection_metric")),
+        "selection_metric": _stringify_optional_text(metadata.get("selection_metric")),
         "row_count": index_row.get("row_count"),
-        "artifact_dir": str(index_row["artifact_dir"]),
+        "artifact_dir": str(directory),
+        **comparison_fingerprints(metadata, index_row),
     }
 
+    lock = read_dependency_lock(directory, metadata)
+    if lock is not None:
+        base_row["locked_packages"] = json.dumps(lock["packages"], sort_keys=True)
     command_name = str(index_row["command"])
+    has_daily = (directory / "oos_daily.csv").exists()
     if command_name == "sweep-signal":
-        return {
-            **base_row,
-            **_summarize_sweep_run(results),
-        }
-    if command_name == "walk-forward-signal":
-        return {
-            **base_row,
-            **_summarize_walk_forward_run(results, metadata=metadata),
-        }
+        results = _load_csv_file(results_path, description="run results")
+        return _Run({**base_row, **_summarize_sweep_run(results)}, results)
+    if command_name != "walk-forward-signal":
+        raise WorkflowError(f"Unsupported command in runs.csv: {command_name}")
 
-    raise WorkflowError(f"Unsupported command in runs.csv: {command_name}")
-
-
-def _load_compared_run_bundle(index_row: pd.Series) -> tuple[dict[str, Any], pd.DataFrame]:
-    """Load one run's metadata and results artifacts from its index row."""
-    metadata = _load_json_file(
-        Path(str(index_row["metadata_path"])),
-        description="run metadata",
+    if has_daily:
+        report = load_walk_forward_report(directory, metadata=metadata)
+        results = report.folds
+    else:
+        # A genuine pre-ledger bundle can be inspected but its exact dates cannot be inferred.
+        manifest = metadata.get("additional_tables", {})
+        if not isinstance(manifest, dict):
+            raise WorkflowError(f"Invalid additional_tables in {path}.")
+        if "oos_daily" in manifest or any(
+            (directory / name).exists()
+            for name in ("candidate_folds.csv", "parameter_stability.csv", "oos_cost_sensitivity.csv")
+        ):
+            raise WorkflowError(f"Missing oos_daily.csv for {base_row['run_id']}.")
+        report = None
+        results = validate_walk_forward_results(_load_csv_file(results_path, description="run results"))
+    summary = {
+        **base_row,
+        **_summarize_walk_forward_run(results, metadata=metadata),
+        **walk_forward_metrics(results, metadata, report),
+    }
+    return _Run(
+        summary, results,
+        stability=report.stability.by_parameter if report and report.stability else None,
+        sensitivity=report.cost_sensitivity if report else None,
     )
-    results = _load_csv_file(
-        Path(str(index_row["results_path"])),
-        description="run results",
-    )
-    return metadata, results
 
 
 def _build_compare_run_detail_section(
-    index_row: pd.Series,
+    index_row: dict[str, Any],
     *,
     results: pd.DataFrame,
     sweep_top_k: int,
@@ -746,6 +838,15 @@ def _format_walk_forward_folds_section(
         formatted[column] = formatted[column].map(_format_percent_or_nan)
     for column in ("test_sharpe_ratio", "test_mean_ic"):
         formatted[column] = formatted[column].map(_format_number_or_nan)
+    if "test_total_turnover" in dataset:
+        formatted["test_total_turnover"] = dataset["test_total_turnover"].map(
+            _format_number_or_nan
+        )
+    if "test_transaction_cost" in dataset:
+        formatted["test_transaction_cost"] = dataset["test_transaction_cost"].map(
+            _format_percent_or_nan
+        )
+    formatted = formatted.assign(**format_benchmark_folds(dataset))
 
     return "\n".join(
         [
@@ -772,7 +873,7 @@ def _load_csv_file(path: Path, *, description: str) -> pd.DataFrame:
     if not path.exists() or not path.is_file():
         raise WorkflowError(f"{description} file does not exist: {path}")
     try:
-        dataset = pd.read_csv(path)
+        dataset = read_csv_round_trip(path)
     except (OSError, pd.errors.ParserError) as exc:
         raise WorkflowError(f"Failed to read {description} file: {path}") from exc
     if dataset.empty:

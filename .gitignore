@@ -29,6 +29,8 @@ artifacts/*
 !artifacts/showcase_runs/**
 !artifacts/showcase_compare_report/
 !artifacts/showcase_compare_report/**
+!artifacts/showcase_walk_forward_spy.png
+!artifacts/showcase_compare_walk_forward.png
 !artifacts/stage4_charts/
 !artifacts/stage4_charts/**
 !artifacts/stage4_report/

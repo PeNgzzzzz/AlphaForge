@@ -26,15 +26,11 @@ from alphaforge.analytics import (
     summarize_signal_coverage,
     summarize_signal_coverage_by_group,
 )
-from alphaforge.cli.data_loading import (
-    load_benchmark_returns_from_config,
-    load_market_data_from_config,
-)
 from alphaforge.cli.errors import WorkflowError
 from alphaforge.cli.pipeline import (
     add_signal_from_config,
-    build_dataset_from_config,
     build_weights_from_config,
+    load_experiment_inputs,
     maybe_attach_benchmark_to_backtest,
     run_backtest_with_config,
 )
@@ -57,13 +53,10 @@ __all__ = [
 
 def build_report_context(config: AlphaForgeConfig) -> dict[str, Any]:
     """Build the shared report context once so text and metadata stay aligned."""
-    market_data = load_market_data_from_config(config)
-    benchmark_data = (
-        load_benchmark_returns_from_config(config)
-        if config.benchmark is not None
-        else None
-    )
-    dataset = build_dataset_from_config(config, market_data=market_data)
+    inputs = load_experiment_inputs(config)
+    market_data = inputs.market_data
+    benchmark_data = inputs.benchmark_data
+    dataset = inputs.dataset
     signaled, signal_column = add_signal_from_config(dataset, config)
     validate_diagnostics_column(signaled, config)
     weighted = build_weights_from_config(
@@ -191,6 +184,7 @@ def build_report_context(config: AlphaForgeConfig) -> dict[str, Any]:
     )
 
     return {
+        "experiment_fingerprints": inputs.fingerprints,
         "market_data": market_data,
         "benchmark_data": benchmark_data,
         "dataset": dataset,

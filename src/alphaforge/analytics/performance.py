@@ -12,6 +12,8 @@ from alphaforge.common.validation import (
     parse_numeric_series as _common_numeric_series,
 )
 
+TRADING_DAYS_PER_YEAR = 252
+
 
 class AnalyticsError(AlphaForgeError):
     """Raised when performance analytics inputs or settings are invalid."""
@@ -22,7 +24,7 @@ def summarize_backtest(
     *,
     return_column: str = "net_return",
     turnover_column: str = "turnover",
-    periods_per_year: int = 252,
+    periods_per_year: int = TRADING_DAYS_PER_YEAR,
 ) -> pd.Series:
     """Summarize daily backtest output into headline performance metrics."""
     periods_per_year = _normalize_positive_int(
@@ -42,7 +44,9 @@ def summarize_backtest(
     cumulative_return = (1.0 + returns).prod() - 1.0
     annualized_return = (1.0 + cumulative_return) ** (periods_per_year / periods) - 1.0
 
-    volatility = returns.std(ddof=1)
+    # For identical observations a rounded sample mean can create a spurious
+    # nonzero deviation. Preserve genuinely small changes and the one-day NaN.
+    volatility = 0.0 if periods > 1 and returns.min() == returns.max() else returns.std(ddof=1)
     if pd.isna(volatility):
         annualized_volatility = math.nan
         sharpe_ratio = math.nan
@@ -77,12 +81,37 @@ def summarize_backtest(
     return summary
 
 
+def compute_active_risk(
+    strategy_returns: pd.Series,
+    benchmark_returns: pd.Series,
+    *,
+    periods_per_year: int = TRADING_DAYS_PER_YEAR,
+) -> tuple[float, float]:
+    """Return annualized tracking error and information ratio for aligned simple returns."""
+    scale = math.sqrt(_normalize_positive_int(periods_per_year, parameter_name="periods_per_year"))
+    active = strategy_returns - benchmark_returns
+    if active.isna().any() or not active.map(math.isfinite).all():
+        raise AnalyticsError("Active risk requires finite paired returns.")
+    if len(active) < 2:
+        return math.nan, math.nan
+
+    # Subtraction and mean rounding can manufacture volatility in a constant spread.
+    # Bound the tolerance by one representable step at the scale of the input returns.
+    magnitude = max(strategy_returns.abs().max(), benchmark_returns.abs().max())
+    if active.max() - active.min() <= math.ulp(magnitude):
+        return 0.0, math.nan
+    volatility = float(active.std(ddof=1))
+    if volatility == 0.0:
+        return 0.0, math.nan
+    return volatility * scale, float(active.mean()) / volatility * scale
+
+
 def summarize_relative_performance(
     frame: pd.DataFrame,
     *,
     strategy_return_column: str = "net_return",
     benchmark_return_column: str = "benchmark_return",
-    periods_per_year: int = 252,
+    periods_per_year: int = TRADING_DAYS_PER_YEAR,
 ) -> pd.Series:
     """Summarize benchmark-relative performance from aligned daily return series."""
     periods_per_year = _normalize_positive_int(
@@ -111,18 +140,9 @@ def summarize_relative_performance(
         (1.0 + excess_cumulative_return) ** (periods_per_year / periods) - 1.0
     )
 
-    active_volatility = active_returns.std(ddof=1)
-    if pd.isna(active_volatility):
-        tracking_error = math.nan
-        information_ratio = math.nan
-    else:
-        tracking_error = active_volatility * math.sqrt(periods_per_year)
-        if tracking_error == 0.0:
-            information_ratio = math.nan
-        else:
-            information_ratio = (
-                active_returns.mean() / active_volatility * math.sqrt(periods_per_year)
-            )
+    tracking_error, information_ratio = compute_active_risk(
+        strategy_returns, benchmark_returns, periods_per_year=periods_per_year
+    )
 
     return pd.Series(
         {
@@ -145,7 +165,7 @@ def compute_drawdown_series(
     *,
     return_column: str = "net_return",
 ) -> pd.DataFrame:
-    """Compute cumulative NAV and drawdown from a backtest return series."""
+    """Compute drawdowns from a normalized initial NAV of one, including day one."""
     dataset = _prepare_analytics_input(
         frame,
         return_column=return_column,
@@ -153,7 +173,8 @@ def compute_drawdown_series(
     )
 
     nav = (1.0 + dataset[return_column]).cumprod()
-    running_max_nav = nav.cummax()
+    # Include the pre-return peak without adding a synthetic date to the output.
+    running_max_nav = nav.cummax().clip(lower=1.0)
     drawdown = nav.div(running_max_nav).sub(1.0)
 
     columns = {}
@@ -200,6 +221,18 @@ def format_performance_summary(summary: pd.Series) -> str:
     return "\n".join(lines)
 
 
+def format_active_risk(key: str, value: float | None) -> str:
+    """Keep units and undefined estimates consistent across text and HTML."""
+    if value is None or pd.isna(value):
+        return "N/A"
+    if key == "active_observations":
+        return str(int(value))
+    if key == "tracking_error":
+        # Never print a zero denominator next to a finite information ratio.
+        return "<0.01%" if 0 < value < 0.0001 else _format_percent(value)
+    return _format_number(value)
+
+
 def format_relative_performance_summary(summary: pd.Series) -> str:
     """Format benchmark-relative performance metrics as plain text."""
     required_keys = [
@@ -231,8 +264,8 @@ def format_relative_performance_summary(summary: pd.Series) -> str:
         f"Annualized Excess Return: {_format_percent(summary['annualized_excess_return'])}",
         "Average Daily Excess Return: "
         f"{_format_percent(summary['average_daily_excess_return'])}",
-        f"Tracking Error: {_format_percent(summary['tracking_error'])}",
-        f"Information Ratio: {_format_number(summary['information_ratio'])}",
+        f"Tracking Error: {format_active_risk('tracking_error', summary['tracking_error'])}",
+        f"Information Ratio: {format_active_risk('information_ratio', summary['information_ratio'])}",
         f"Excess Hit Rate: {_format_percent(summary['excess_hit_rate'])}",
     ]
     return "\n".join(lines)

@@ -65,6 +65,33 @@ def test_compute_drawdown_series_tracks_nav_and_running_peak() -> None:
     assert drawdown["drawdown"].tolist() == pytest.approx([0.0, -0.20, -0.16])
 
 
+def test_drawdown_includes_initial_nav_until_a_new_peak() -> None:
+    """An immediate loss counts even when the first observed NAV is below one."""
+    frame = pd.DataFrame(
+        {
+            "date": pd.date_range("2024-01-02", periods=4),
+            "net_return": [-0.10, 0.0, 0.20, -0.05],
+            "turnover": [0.0] * 4,
+        }
+    )
+
+    drawdown = compute_drawdown_series(frame)
+
+    assert drawdown["date"].equals(frame["date"])
+    assert drawdown["running_max_nav"].tolist() == pytest.approx([1.0, 1.0, 1.08, 1.08])
+    assert drawdown["drawdown"].tolist() == pytest.approx([-0.10, -0.10, 0.0, -0.05])
+    assert summarize_backtest(frame.iloc[:2])["max_drawdown"] == pytest.approx(-0.10)
+
+
+def test_constant_returns_do_not_acquire_a_sharpe_from_mean_rounding() -> None:
+    frame = pd.DataFrame({"net_return": [0.1] * 3, "turnover": [0.0] * 3})
+    summary = summarize_backtest(frame)
+    assert summary["annualized_volatility"] == 0.0
+    assert math.isnan(summary["sharpe_ratio"])
+    frame.loc[1, "net_return"] += 1e-12
+    assert math.isfinite(summarize_backtest(frame)["sharpe_ratio"])
+
+
 def test_summarize_backtest_returns_nan_sharpe_for_zero_volatility() -> None:
     """A zero-volatility return stream should not produce infinite Sharpe."""
     frame = pd.DataFrame(
@@ -151,6 +178,37 @@ def test_summarize_relative_performance_computes_expected_metrics() -> None:
     assert summary["tracking_error"] == pytest.approx(tracking_error)
     assert summary["information_ratio"] == pytest.approx(information_ratio)
     assert summary["excess_hit_rate"] == pytest.approx(0.75)
+
+
+@pytest.mark.parametrize(
+    ("net", "benchmark"),
+    [
+        ([0.1] * 3, [0.0] * 3),
+        ([0.02, 0.03, 0.01, 0.0], [0.01, 0.02, 0.0, -0.01]),
+        ([0.02, -0.01], [0.02, -0.01]),
+    ],
+)
+def test_constant_active_return_has_zero_tracking_error_and_undefined_ir(net, benchmark) -> None:
+    """A tiny floating-point residue in a constant spread cannot support a ratio."""
+    frame = pd.DataFrame({
+        "date": pd.bdate_range("2024-01-02", periods=len(net)),
+        "net_return": net,
+        "benchmark_return": benchmark,
+    })
+    relative = summarize_relative_performance(frame)
+    assert relative["tracking_error"] == 0.0
+    assert math.isnan(relative["information_ratio"])
+
+
+def test_small_genuine_active_variation_keeps_nonzero_tracking_error() -> None:
+    frame = pd.DataFrame({
+        "date": pd.bdate_range("2024-01-02", periods=2),
+        "net_return": [1e-12, 3e-12],
+        "benchmark_return": [0.0, 0.0],
+    })
+    relative = summarize_relative_performance(frame, periods_per_year=12)
+    assert relative["tracking_error"] == pytest.approx(1e-12 * math.sqrt(24), abs=1e-24)
+    assert relative["information_ratio"] == pytest.approx(math.sqrt(24))
 
 
 def test_format_relative_performance_summary_renders_key_metrics() -> None:

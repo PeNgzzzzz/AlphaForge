@@ -67,6 +67,15 @@ def test_build_dataset_from_config_supports_benchmark_features() -> None:
     assert "rolling_benchmark_correlation_3d" in dataset.columns
 
 
+def test_preloaded_reporting_benchmark_does_not_enable_unrequested_features() -> None:
+    config = load_pipeline_config("configs/stage3_benchmark_example.toml")
+    benchmark = pd.read_csv(config.benchmark.path, parse_dates=["date"])
+    baseline = build_dataset_from_config(config)
+    with_benchmark = build_dataset_from_config(config, benchmark_returns=benchmark)
+    pd.testing.assert_frame_equal(with_benchmark, baseline)
+    assert "rolling_benchmark_beta_20d" not in with_benchmark
+
+
 def test_run_backtest_with_config_applies_fill_timing() -> None:
     """Config-driven backtests should preserve explicit fill timing assumptions."""
     base_config = load_pipeline_config("configs/sample_pipeline.toml")
@@ -496,15 +505,16 @@ def test_run_backtest_with_config_applies_execution_horizon() -> None:
             execution_horizon_periods=3,
         ),
     )
+    # The first third doubles to half of equity. Split the remaining half in two.
     frame = _panel_with_weights(
         [
             ("2024-01-02", "AAPL", 100.0, 0.0),
             ("2024-01-03", "AAPL", 101.0, 1.0),
             ("2024-01-04", "AAPL", 102.0, 1.0),
-            ("2024-01-05", "AAPL", 103.0, 1.0),
-            ("2024-01-08", "AAPL", 104.0, 1.0),
-            ("2024-01-09", "AAPL", 105.0, 1.0),
-            ("2024-01-10", "AAPL", 106.0, 1.0),
+            ("2024-01-05", "AAPL", 100.0, 1.0),
+            ("2024-01-08", "AAPL", 200.0, 1.0),
+            ("2024-01-09", "AAPL", 200.0, 1.0),
+            ("2024-01-10", "AAPL", 200.0, 1.0),
         ]
     )
 
@@ -515,7 +525,7 @@ def test_run_backtest_with_config_applies_execution_horizon() -> None:
             pd.to_datetime(["2024-01-08", "2024-01-09", "2024-01-10"])
         )
     ]
-    assert horizon_days["turnover"].tolist() == pytest.approx([1 / 3, 1 / 3, 1 / 3])
+    assert horizon_days["turnover"].tolist() == pytest.approx([1 / 3, 0.25, 0.25])
     assert horizon_days["execution_horizon_applied"].tolist() == [
         True,
         True,

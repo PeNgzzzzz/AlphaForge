@@ -438,6 +438,19 @@ def test_write_report_html_page_renders_cards_charts_and_escaped_report(
     assert "Research &lt;Workflow&gt; &amp; assumptions" in html_text
 
 
+def test_relative_summary_card_uses_same_units_as_walk_forward(tmp_path: Path) -> None:
+    """The full-sample card should show a percentage and a unitless ratio."""
+    path = write_report_html_page(
+        report_text="",
+        metadata={"relative_performance_summary": {
+            "tracking_error": 0.181331, "information_ratio": 0.85,
+        }},
+        artifact_dir=tmp_path,
+    )
+    html = path.read_text(encoding="utf-8")
+    assert "18.13%" in html and "0.85" in html and "85.00%" not in html
+
+
 def test_write_report_html_page_handles_missing_charts(tmp_path: Path) -> None:
     """Report pages should remain useful when no chart entries are provided."""
     html_path = write_report_html_page(

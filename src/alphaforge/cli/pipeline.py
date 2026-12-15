@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import Any
+from dataclasses import dataclass
+from typing import Any, Callable
 
 import pandas as pd
 
@@ -25,7 +26,9 @@ from alphaforge.cli.data_loading import (
     load_trading_calendar_from_config,
     load_trading_status_from_config,
 )
+from alphaforge.cli.dependency_lock import build_dependency_lock
 from alphaforge.cli.errors import WorkflowError
+from alphaforge.cli.experiment_fingerprints import experiment_fingerprints, input_roles, input_stamps
 from alphaforge.common import AlphaForgeConfig
 from alphaforge.features import build_research_dataset
 from alphaforge.portfolio import build_long_only_weights, build_long_short_weights
@@ -35,11 +38,15 @@ from alphaforge.signals import (
 )
 
 __all__ = [
+    "ExperimentInputs",
+    "active_input_roles",
+    "load_experiment_inputs",
     "add_signal_from_config",
     "build_dataset_from_config",
     "build_dataset_from_market_data",
     "build_weights_from_config",
     "align_benchmark_to_backtest",
+    "attach_benchmark_to_backtest",
     "maybe_attach_benchmark_to_backtest",
     "run_backtest_from_config",
     "run_backtest_with_config",
@@ -50,71 +57,86 @@ __all__ = [
 ]
 
 
+@dataclass(frozen=True)
+class ExperimentInputs:
+    """Share one load between the strategy and the metadata written for it."""
+
+    config: AlphaForgeConfig
+    market_data: pd.DataFrame
+    benchmark_data: pd.DataFrame | None
+    dataset: pd.DataFrame
+    fingerprints: dict[str, Any]
+    dependency_lock: dict[str, Any] | None = None
+
+    def for_config(self, config: AlphaForgeConfig) -> pd.DataFrame:
+        if self.config != config:
+            raise WorkflowError("Experiment inputs were prepared with a different configuration.")
+        return self.dataset
+
+
+def _reference_loaders(
+    config: AlphaForgeConfig,
+) -> dict[str, Callable[[AlphaForgeConfig], pd.DataFrame]]:
+    """Use one plan for loading and versioning the optional reference inputs."""
+    loaders = {}
+    if config.calendar is not None:
+        loaders["calendar"] = load_trading_calendar_from_config
+    if config.symbol_metadata is not None:
+        loaders["symbol_metadata"] = load_symbol_metadata_from_config
+    if dataset_requires_fundamentals(config):
+        loaders["fundamentals"] = load_fundamentals_from_config
+    if config.dataset.classification_fields:
+        loaders["classifications"] = load_classifications_from_config
+    if dataset_requires_memberships(config):
+        loaders["memberships"] = load_memberships_from_config
+    if config.dataset.borrow_fields:
+        loaders["borrow_availability"] = load_borrow_availability_from_config
+    if dataset_requires_trading_status(config):
+        loaders["trading_status"] = load_trading_status_from_config
+    if dataset_requires_shares_outstanding(config):
+        loaders["shares_outstanding"] = load_shares_outstanding_from_config
+    return loaders
+
+
+def active_input_roles(config: AlphaForgeConfig) -> list[str]:
+    """Use the same input plan for loading, archiving and checking a relocated config."""
+    return input_roles(config, _reference_loaders(config))
+
+
+def load_experiment_inputs(
+    config: AlphaForgeConfig, *, lock_dependencies: bool = False,
+) -> ExperimentInputs:
+    """Capture all active inputs before selection, including a reporting benchmark."""
+    stamps = input_stamps(config, _reference_loaders(config))
+    market = load_market_data_from_config(config)
+    benchmark = load_benchmark_returns_from_config(config) if config.benchmark is not None else None
+    dataset = build_dataset_from_config(config, market_data=market, benchmark_returns=benchmark)
+    fingerprints = experiment_fingerprints(config, dataset, stamps)
+    lock = build_dependency_lock(fingerprints["environment"]["versions"]) if lock_dependencies else None
+    return ExperimentInputs(config, market, benchmark, dataset, fingerprints, lock)
+
+
 def build_dataset_from_config(
     config: AlphaForgeConfig,
     *,
     market_data: pd.DataFrame | None = None,
+    benchmark_returns: pd.DataFrame | None = None,
 ) -> pd.DataFrame:
     """Build the research dataset from config-driven dataset settings."""
     if market_data is None:
         market_data = load_market_data_from_config(config)
-    trading_calendar = (
-        load_trading_calendar_from_config(config)
-        if config.calendar is not None
-        else None
-    )
-    symbol_metadata = (
-        load_symbol_metadata_from_config(config)
-        if config.symbol_metadata is not None
-        else None
-    )
-    fundamentals = (
-        load_fundamentals_from_config(config)
-        if dataset_requires_fundamentals(config)
-        else None
-    )
-    classifications = (
-        load_classifications_from_config(config)
-        if config.dataset.classification_fields
-        else None
-    )
-    memberships = (
-        load_memberships_from_config(config)
-        if dataset_requires_memberships(config)
-        else None
-    )
-    borrow_availability = (
-        load_borrow_availability_from_config(config)
-        if config.dataset.borrow_fields
-        else None
-    )
-    trading_status = (
-        load_trading_status_from_config(config)
-        if dataset_requires_trading_status(config)
-        else None
-    )
-    shares_outstanding = (
-        load_shares_outstanding_from_config(config)
-        if dataset_requires_shares_outstanding(config)
-        else None
-    )
-    benchmark_returns = (
-        load_benchmark_returns_from_config(config)
-        if dataset_requires_benchmark_returns(config)
-        else None
-    )
+    references = {name: load(config) for name, load in _reference_loaders(config).items()}
+    # A reporting benchmark must not implicitly enable benchmark-derived features.
+    if not dataset_requires_benchmark_returns(config):
+        benchmark_returns = None
+    elif benchmark_returns is None:
+        benchmark_returns = load_benchmark_returns_from_config(config)
     return build_dataset_from_market_data(
         market_data,
         config=config,
-        trading_calendar=trading_calendar,
-        symbol_metadata=symbol_metadata,
-        fundamentals=fundamentals,
-        classifications=classifications,
-        memberships=memberships,
-        borrow_availability=borrow_availability,
-        trading_status=trading_status,
-        shares_outstanding=shares_outstanding,
+        trading_calendar=references.pop("calendar", None),
         benchmark_returns=benchmark_returns,
+        **references,
     )
 
 
@@ -335,14 +357,25 @@ def maybe_attach_benchmark_to_backtest(
         if benchmark_data is not None
         else load_benchmark_returns_from_config(config)
     )
-    attached = align_benchmark_to_backtest(backtest, aligned_benchmark)
+    return attach_benchmark_to_backtest(
+        backtest, aligned_benchmark, initial_nav=require_backtest_config(config).initial_nav
+    )
+
+
+def attach_benchmark_to_backtest(
+    backtest: pd.DataFrame,
+    benchmark_data: pd.DataFrame,
+    *,
+    initial_nav: float,
+) -> pd.DataFrame:
+    """Compound both paths from the same starting value on exactly the supplied dates."""
+    attached = align_benchmark_to_backtest(backtest, benchmark_data)
     attached["excess_return"] = attached["net_return"] - attached["benchmark_return"]
 
     benchmark_invalid = attached["benchmark_return"] <= -1.0
     if benchmark_invalid.any():
         raise WorkflowError("benchmark_return values must be greater than -1.0.")
 
-    initial_nav = require_backtest_config(config).initial_nav
     attached["benchmark_nav"] = (
         initial_nav * (1.0 + attached["benchmark_return"]).cumprod()
     )
@@ -404,8 +437,9 @@ def run_backtest_with_config(
     frame: pd.DataFrame,
     *,
     config: AlphaForgeConfig,
-) -> pd.DataFrame:
-    """Run the shared backtest workflow using config-driven execution settings."""
+    return_panel: bool = False,
+) -> pd.DataFrame | tuple[pd.DataFrame, pd.DataFrame]:
+    """Run configured execution and optionally retain its per-symbol accounting."""
     backtest_config = require_backtest_config(config)
     return run_daily_backtest(
         frame,
@@ -443,6 +477,7 @@ def run_backtest_with_config(
         turnover_budget=backtest_config.turnover_budget,
         turnover_budget_frequency=backtest_config.turnover_budget_frequency,
         initial_nav=backtest_config.initial_nav,
+        return_panel=return_panel,
     )
 
 

@@ -127,11 +127,83 @@ def test_run_daily_backtest_reports_weight_level_implementation_shortfall() -> N
     assert third_day["net_implementation_shortfall"] == pytest.approx(0.0505)
     assert fourth_day["target_return"] == pytest.approx(0.10)
     assert fourth_day["gross_implementation_shortfall"] == pytest.approx(0.0)
-    assert fourth_day["net_implementation_shortfall"] == pytest.approx(0.0005)
+    # Half invested earns 5% on the portfolio, leaving 0.50 / 1.05 in cash.
+    assert fourth_day["turnover"] == pytest.approx(0.50 / 1.05)
+    assert fourth_day["net_implementation_shortfall"] == pytest.approx(0.001 * 0.50 / 1.05)
+
+
+def test_weekly_hold_drifts_without_trades_then_rebalances_from_market_weights() -> None:
+    """Two doublings of A turn equal dollar positions into a 4:1 portfolio."""
+    frame = _panel_with_weights(
+        [
+            ("2024-01-05", "A", 100.0, 0.5),
+            ("2024-01-05", "B", 100.0, 0.5),
+            ("2024-01-08", "A", 200.0, 0.5),
+            ("2024-01-08", "B", 100.0, 0.5),
+            ("2024-01-09", "A", 400.0, 0.5),
+            ("2024-01-09", "B", 100.0, 0.5),
+            ("2024-01-15", "A", 400.0, 0.5),
+            ("2024-01-15", "B", 100.0, 0.5),
+        ]
+    )
+    panel = prepare_daily_backtest_panel(frame, rebalance_frequency="weekly")
+    daily = run_daily_backtest(
+        frame, rebalance_frequency="weekly", transaction_cost_bps=10.0
+    )
+
+    stock_a = panel.loc[panel["symbol"] == "A"]
+    assert stock_a["effective_weight"].tolist() == pytest.approx([0, 0.5, 2 / 3, 0.5])
+    assert stock_a["post_return_weight"].tolist() == pytest.approx([0, 2 / 3, 0.8, 0.5])
+    assert stock_a["weight_change"].tolist() == pytest.approx([0, 0.5, 0, -0.3])
+    assert daily["gross_return"].tolist() == pytest.approx([0, 0.5, 2 / 3, 0])
+    assert daily["gross_nav"].iloc[-1] == pytest.approx(2.5)
+    assert daily["turnover"].tolist() == pytest.approx([0, 1, 0, 0.6])
+    assert daily["trading_cost"].tolist() == pytest.approx([0, 0.001, 0, 0.0006])
+
+
+def test_blocked_long_short_positions_drift_against_portfolio_equity() -> None:
+    """Signed exposures share a denominator that includes residual cash."""
+    frame = _panel_with_weights(
+        [
+            ("2024-01-02", "A", 100.0, 0.5),
+            ("2024-01-02", "B", 100.0, -0.5),
+            ("2024-01-03", "A", 120.0, 0.0),
+            ("2024-01-03", "B", 90.0, 0.0),
+            ("2024-01-04", "A", 120.0, 0.0),
+            ("2024-01-04", "B", 90.0, 0.0),
+        ]
+    )
+    frame["tradable"] = frame["date"] != "2024-01-04"
+    panel = prepare_daily_backtest_panel(frame, tradable_column="tradable")
+    blocked = panel.loc[panel["date"] == pd.Timestamp("2024-01-04")].set_index("symbol")
+
+    assert blocked.loc["A", "effective_weight"] == pytest.approx(0.60 / 1.15)
+    assert blocked.loc["B", "effective_weight"] == pytest.approx(-0.45 / 1.15)
+    assert blocked["turnover_contribution"].sum() == 0
+
+
+def test_drift_rejects_nonpositive_portfolio_value() -> None:
+    frame = _panel_with_weights(
+        [("2024-01-02", "A", 100.0, -1.0), ("2024-01-03", "A", 200.0, -1.0)]
+    )
+    with pytest.raises(BacktestError, match="2024-01-03.*gross"):
+        run_daily_backtest(frame)
+
+
+def test_drift_rejects_missing_price_for_held_position() -> None:
+    frame = _panel_with_weights(
+        [
+            ("2024-01-02", "A", 100.0, 1.0),
+            ("2024-01-03", "A", 100.0, 0.0),
+            ("2024-01-04", "B", 100.0, 0.0),
+        ]
+    )
+    with pytest.raises(BacktestError, match="2024-01-04.*held.*A"):
+        run_daily_backtest(frame)
 
 
 def test_prepare_daily_backtest_panel_supports_weekly_rebalance_frequency() -> None:
-    """Weekly rebalancing should only update effective weights on weekly rebalance dates."""
+    """Weekly rebalancing should only allow new trades on weekly rebalance dates."""
     frame = _panel_with_weights(
         [
             ("2024-01-02", "AAPL", 100.0, 1.0),
@@ -341,12 +413,15 @@ def test_run_daily_backtest_supports_row_level_cost_bps_columns() -> None:
     frame["row_commission_bps"] = [0.0, 0.0, 4.0, 20.0]
     frame["row_slippage_bps"] = [0.0, 0.0, 6.0, 30.0]
 
-    results = run_daily_backtest(
+    results, panel = run_daily_backtest(
         frame,
         signal_delay=1,
         commission_bps_column="row_commission_bps",
         slippage_bps_column="row_slippage_bps",
+        return_panel=True,
     )
+    assert panel["commission_rate_bps"].tolist() == frame["row_commission_bps"].tolist()
+    assert panel["slippage_rate_bps"].tolist() == frame["row_slippage_bps"].tolist()
 
     third_day = results.loc[results["date"] == pd.Timestamp("2024-01-04")].iloc[0]
     fourth_day = results.loc[results["date"] == pd.Timestamp("2024-01-05")].iloc[0]
@@ -373,7 +448,7 @@ def test_run_daily_backtest_supports_liquidity_bucket_slippage_model() -> None:
     )
     frame["liquidity_bucket"] = ["high", "high", "low", "low"]
 
-    results = run_daily_backtest(
+    results, panel = run_daily_backtest(
         frame,
         signal_delay=1,
         commission_bps=4.0,
@@ -382,7 +457,10 @@ def test_run_daily_backtest_supports_liquidity_bucket_slippage_model() -> None:
             "high": 2.0,
             "low": 12.0,
         },
+        return_panel=True,
     )
+    assert panel["slippage_rate_bps"].tolist() == [2.0, 2.0, 12.0, 12.0]
+    assert "commission_rate_bps" not in panel
 
     third_day = results.loc[results["date"] == pd.Timestamp("2024-01-04")].iloc[0]
     assert third_day["turnover"] == pytest.approx(1.0)
@@ -625,13 +703,14 @@ def test_run_daily_backtest_applies_max_turnover_progressively() -> None:
 
 def test_run_daily_backtest_applies_monthly_turnover_budget() -> None:
     """A period budget should carry unused turnover and reset on new periods."""
+    # 60% doubles to 75% of equity. February spends 25% topping up, leaving 35%.
     frame = _panel_with_weights(
         [
             ("2024-01-02", "AAPL", 100.0, 0.0),
-            ("2024-01-03", "AAPL", 101.0, 1.0),
-            ("2024-01-04", "AAPL", 102.0, 1.0),
-            ("2024-02-01", "AAPL", 103.0, 0.0),
-            ("2024-02-02", "AAPL", 104.0, 0.0),
+            ("2024-01-03", "AAPL", 100.0, 1.0),
+            ("2024-01-04", "AAPL", 200.0, 1.0),
+            ("2024-02-01", "AAPL", 200.0, 0.0),
+            ("2024-02-02", "AAPL", 200.0, 0.0),
         ]
     )
 
@@ -649,7 +728,7 @@ def test_run_daily_backtest_applies_monthly_turnover_budget() -> None:
     )
 
     assert panel["executed_weight"].tolist() == pytest.approx(
-        [0.0, 0.0, 0.6, 1.0, 0.8]
+        [0.0, 0.0, 0.6, 1.0, 0.65]
     )
     assert panel["turnover_budget_period"].tolist() == [
         "2024-01",
@@ -678,24 +757,25 @@ def test_run_daily_backtest_applies_monthly_turnover_budget() -> None:
     february_trade = results.loc[
         results["date"] == pd.Timestamp("2024-02-02")
     ].iloc[0]
-    assert february_trade["turnover"] == pytest.approx(0.2)
-    assert february_trade["target_effective_weight_gap"] == pytest.approx(0.8)
-    assert february_trade["turnover_budget_remaining_before"] == pytest.approx(0.2)
+    assert february_trade["turnover"] == pytest.approx(0.35)
+    assert february_trade["target_effective_weight_gap"] == pytest.approx(0.65)
+    assert february_trade["turnover_budget_remaining_before"] == pytest.approx(0.35)
     assert february_trade["turnover_budget_remaining_after"] == pytest.approx(0.0)
     assert bool(february_trade["turnover_budget_applied"])
 
 
 def test_run_daily_backtest_spreads_trades_across_execution_horizon() -> None:
     """Execution horizons should carry a rebalance target across later dates."""
+    # The first third doubles to half of equity. Split the remaining half in two.
     frame = _panel_with_weights(
         [
             ("2024-01-02", "AAPL", 100.0, 0.0),
             ("2024-01-03", "AAPL", 101.0, 1.0),
             ("2024-01-04", "AAPL", 102.0, 1.0),
-            ("2024-01-05", "AAPL", 103.0, 1.0),
-            ("2024-01-08", "AAPL", 104.0, 1.0),
-            ("2024-01-09", "AAPL", 105.0, 1.0),
-            ("2024-01-10", "AAPL", 106.0, 1.0),
+            ("2024-01-05", "AAPL", 100.0, 1.0),
+            ("2024-01-08", "AAPL", 200.0, 1.0),
+            ("2024-01-09", "AAPL", 200.0, 1.0),
+            ("2024-01-10", "AAPL", 200.0, 1.0),
         ]
     )
 
@@ -713,7 +793,7 @@ def test_run_daily_backtest_spreads_trades_across_execution_horizon() -> None:
     )
 
     assert panel["executed_weight"].tolist() == pytest.approx(
-        [0.0, 0.0, 0.0, 0.0, 1 / 3, 2 / 3, 1.0]
+        [0.0, 0.0, 0.0, 0.0, 1 / 3, 0.75, 1.0]
     )
     assert panel["execution_horizon_remaining_periods"].tolist() == [
         0,
@@ -748,9 +828,9 @@ def test_run_daily_backtest_spreads_trades_across_execution_horizon() -> None:
             pd.to_datetime(["2024-01-08", "2024-01-09", "2024-01-10"])
         )
     ]
-    assert horizon_days["turnover"].tolist() == pytest.approx([1 / 3, 1 / 3, 1 / 3])
+    assert horizon_days["turnover"].tolist() == pytest.approx([1 / 3, 0.25, 0.25])
     assert horizon_days["target_effective_weight_gap"].tolist() == pytest.approx(
-        [2 / 3, 1 / 3, 0.0]
+        [2 / 3, 0.25, 0.0]
     )
     assert horizon_days["execution_horizon_active"].tolist() == [True, True, True]
     assert horizon_days["execution_horizon_applied"].tolist() == [
@@ -783,12 +863,13 @@ def test_run_daily_backtest_applies_row_level_trade_weight_limits() -> None:
         max_trade_weight_column="max_trade_weight",
     )
 
-    assert panel["executed_weight"].tolist() == pytest.approx([0.0, 0.0, 0.4, 0.8])
+    final_weight = 0.44 / 1.04 + 0.4
+    assert panel["executed_weight"].tolist() == pytest.approx([0.0, 0.0, 0.4, final_weight])
     assert panel["turnover_contribution"].tolist() == pytest.approx(
         [0.0, 0.0, 0.4, 0.4]
     )
     assert panel["target_effective_weight_gap"].tolist() == pytest.approx(
-        [0.0, 0.0, 0.6, 0.2]
+        [0.0, 0.0, 0.6, 1 - final_weight]
     )
     assert panel["trade_limit_applied"].tolist() == [False, False, True, True]
 
@@ -800,12 +881,12 @@ def test_run_daily_backtest_applies_row_level_trade_weight_limits() -> None:
     assert bool(third_day["trade_limit_applied"])
     assert not bool(third_day["turnover_limit_applied"])
     assert fourth_day["turnover"] == pytest.approx(0.4)
-    assert fourth_day["target_effective_weight_gap"] == pytest.approx(0.2)
+    assert fourth_day["target_effective_weight_gap"] == pytest.approx(1 - final_weight)
     assert bool(fourth_day["trade_limit_applied"])
 
 
 def test_run_daily_backtest_applies_participation_caps() -> None:
-    """Participation caps should derive row-level trade limits from close and volume."""
+    """Each symbol starts with zero capacity until its first close is known."""
     frame = _panel_with_weights(
         [
             ("2024-01-02", "AAPL", 100.0, 0.0),
@@ -829,9 +910,9 @@ def test_run_daily_backtest_applies_participation_caps() -> None:
     )
 
     assert panel["participation_trade_weight_limit"].tolist() == pytest.approx(
-        [0.4, 0.4, 0.4, 0.4]
+        [0.0, 0.4, 0.4, 0.4]
     )
-    assert panel["max_trade_weight"].tolist() == pytest.approx([0.4, 0.4, 0.4, 0.4])
+    assert panel["max_trade_weight"].tolist() == pytest.approx([0.0, 0.4, 0.4, 0.4])
     assert panel["executed_weight"].tolist() == pytest.approx([0.0, 0.0, 0.4, 0.8])
     assert panel["participation_limit_applied"].tolist() == [
         False,
@@ -847,6 +928,56 @@ def test_run_daily_backtest_applies_participation_caps() -> None:
     assert third_day["target_effective_weight_gap"] == pytest.approx(0.6)
     assert bool(third_day["participation_limit_applied"])
     assert bool(third_day["trade_limit_applied"])
+
+
+def test_participation_uses_previous_observed_dollar_volume_per_symbol() -> None:
+    """Gaps, new listings and zero volume must not borrow another symbol's history."""
+    frame = _panel_with_weights(
+        [
+            ("2024-01-02", "AAPL", 100.0, 1.0),
+            ("2024-01-03", "MSFT", 50.0, 1.0),
+            ("2024-01-04", "MSFT", 60.0, 1.0),
+            ("2024-01-04", "AAPL", 110.0, 1.0),
+            ("2024-01-05", "AAPL", 120.0, 1.0),
+            ("2024-01-05", "MSFT", 60.0, 1.0),
+        ]
+    )
+    frame["volume"] = [1_000, 500, 2_000, 0, 1_000, 1_000]
+
+    panel = prepare_daily_backtest_panel(
+        frame, max_participation_rate=0.01, participation_notional=2_500.0
+    )
+
+    aapl = panel.loc[panel["symbol"] == "AAPL"]
+    msft = panel.loc[panel["symbol"] == "MSFT"]
+    assert aapl["participation_trade_weight_limit"].tolist() == pytest.approx(
+        [0.0, 0.4, 0.0]
+    )
+    assert msft["participation_trade_weight_limit"].tolist() == pytest.approx([0.0, 0.1, 0.48])
+    assert aapl["effective_weight"].tolist() == pytest.approx([0.0, 0.4, 0.44 / 1.06])
+    assert aapl["participation_limit_applied"].tolist() == [False, True, True]
+
+
+def test_current_volume_cannot_change_same_period_execution_or_return() -> None:
+    """Changing volume at the end of a return interval only affects later trades."""
+    frame = _panel_with_weights(
+        [
+            ("2024-01-02", "AAPL", 100.0, 1.0),
+            ("2024-01-03", "AAPL", 110.0, 1.0),
+            ("2024-01-04", "AAPL", 110.0, 1.0),
+        ]
+    )
+    changed = frame.copy()
+    changed.loc[1, "volume"] = 100.0
+    settings = {"max_participation_rate": 0.01, "participation_notional": 2_500.0}
+
+    baseline = run_daily_backtest(frame, **settings)
+    perturbed = run_daily_backtest(changed, **settings)
+
+    pd.testing.assert_frame_equal(baseline.iloc[:2], perturbed.iloc[:2])
+    assert baseline.loc[1, "gross_return"] == pytest.approx(0.04)
+    assert baseline.loc[2, "turnover"] == pytest.approx(0.44)
+    assert perturbed.loc[2, "turnover"] == pytest.approx(0.044)
 
 
 def test_participation_caps_do_not_apply_on_skipped_rebalance_dates() -> None:

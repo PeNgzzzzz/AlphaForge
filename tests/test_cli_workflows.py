@@ -3034,6 +3034,82 @@ def test_build_dataset_from_config_attaches_selected_memberships(
     ].iloc[0]
 
 
+def _all_reference_inputs(tmp_path: Path) -> Path:
+    return _write_pipeline_fixture(
+        tmp_path,
+        data_overrides={"price_adjustment": '"split_adjusted"'},
+        benchmark_overrides={},
+        dataset_overrides={
+            "fundamental_metrics": '["revenue"]',
+            "classification_fields": '["sector"]',
+            "borrow_fields": '["is_borrowable"]',
+            "include_market_cap": "true",
+        },
+        universe_overrides={
+            "required_membership_indexes": '["Index"]', "require_tradable": "true", "lag": "1",
+        },
+        calendar_rows=[f"2024-01-{day:02d}" for day in (2, 3, 4, 5, 8, 9)],
+        symbol_metadata_rows=[(name, "2023-01-01", "") for name in ("AAPL", "MSFT")],
+        corporate_actions_rows=[("AAPL", "2024-01-05", "split", "2.0", "")],
+        fundamentals_rows=[("AAPL", "2023-12-31", "2024-01-02", "revenue", "10")],
+        shares_outstanding_rows=[("AAPL", "2024-01-02", "200")],
+        classifications_rows=[("AAPL", "2024-01-02", "Tech", "Hardware")],
+        borrow_availability_rows=[("AAPL", "2024-01-02", "1", "25")],
+        memberships_rows=[
+            ("AAPL", "2024-01-02", "Index", "1"), ("MSFT", "2024-01-02", "Index", "0"),
+        ],
+        trading_status_rows=[
+            ("AAPL", "2024-01-02", "0", "halt"), ("AAPL", "2024-01-04", "1", "resume"),
+            ("MSFT", "2024-01-02", "1", ""),
+        ],
+    )
+
+
+def test_experiment_fingerprints_follow_active_reference_joins(tmp_path: Path) -> None:
+    """Include inputs required only by universe filters as well as feature sources."""
+    config_path = _all_reference_inputs(tmp_path)
+    config = load_pipeline_config(config_path)
+    inputs = pipeline.load_experiment_inputs(config)
+    versions = inputs.fingerprints
+    assert set(versions["data"]["sources"]) == {
+        "data", "benchmark", "calendar", "symbol_metadata", "corporate_actions", "fundamentals",
+        "shares_outstanding", "classifications", "borrow_availability", "memberships", "trading_status",
+    }
+    context = research_metadata.build_research_context_metadata(config, inputs=inputs)
+    # Only AAPL qualifies, starting one session after the Jan 4 resumption.
+    assert context["universe_summary"]["first_eligible_date"] == "2024-01-05"
+    assert context["universe_summary"]["eligible_rows"] == versions["universe"]["eligible_rows"] == 3
+    assert versions["universe"]["eligible_symbols"] == 1
+    assert versions["universe"]["date_count"] == 6
+
+
+@pytest.mark.parametrize("option", ["--snapshot-inputs", "--snapshot-source"])
+def test_snapshot_replays_all_eleven_inputs_without_source_files(tmp_path: Path, option: str) -> None:
+    source = tmp_path / "source"
+    source.mkdir()
+    config_path = _all_reference_inputs(source)
+    config = load_pipeline_config(config_path)
+    target = tmp_path / "run"
+    assert main([
+        "walk-forward-signal", "--config", str(config_path), "--parameter", "lookback",
+        "--train-periods", "4", "--test-periods", "2", "--selection-metric", "cumulative_return",
+        "--values", "1", "2", option, "--artifact-dir", str(target),
+    ]) == 0
+    meta = json.loads((target / "metadata.json").read_text())
+    files = meta["input_snapshot"]["files"]
+    assert len(files) == 11
+    for role, path in files.items():
+        assert (target / path).read_bytes() == getattr(config, role).path.read_bytes()
+    source.rename(tmp_path / "offline")
+    if option == "--snapshot-source":
+        archive = tmp_path / "complete.zip"
+        assert main(["export-run", "--run-dir", str(target), "--output", str(archive)]) == 0
+        target.rename(tmp_path / "archived")
+        assert main(["import-run", "--input", str(archive), "--artifact-dir", str(target)]) == 0
+        assert len(list((target / "inputs").iterdir())) == 11
+    assert main(["verify-run", "--run-dir", str(target)]) == 0
+
+
 def test_build_dataset_from_config_filters_required_universe_memberships(
     tmp_path: Path,
 ) -> None:
@@ -6135,7 +6211,38 @@ def test_walk_forward_signal_command_writes_artifact_bundle(
     metadata = json.loads((artifact_dir / "metadata.json").read_text(encoding="utf-8"))
     assert metadata["command"] == "walk-forward-signal"
     assert metadata["selection_metric"] == "cumulative_return"
-    assert "overall_summary" in metadata
+    folds = pd.read_csv(artifact_dir / "results.csv")
+    assert folds["test_total_turnover"].tolist() == pytest.approx([1, 0, 0])
+    assert folds["test_transaction_cost"].tolist() == pytest.approx([0.0005, 0, 0])
+    assert metadata["overall_summary"]["total_transaction_cost"] == pytest.approx(
+        folds["test_transaction_cost"].sum()
+    )
+    manifest = metadata["additional_tables"]
+    expected_tables = {
+        "oos_daily": 6, "oos_positions": 24, "oos_trades": 1, "oos_attribution": 12,
+        "oos_cost_sensitivity": 8,
+        "candidate_folds": 9, "parameter_stability": 3,
+    }
+    assert set(manifest) == set(expected_tables)
+    for name, expected_rows in expected_tables.items():
+        assert manifest[name] == {"path": f"{name}.csv", "row_count": expected_rows}
+        assert len(pd.read_csv(artifact_dir / manifest[name]["path"])) == expected_rows
+    daily = pd.read_csv(artifact_dir / "oos_daily.csv")
+    positions = pd.read_csv(artifact_dir / "oos_positions.csv")
+    trades = pd.read_csv(artifact_dir / "oos_trades.csv")
+    assert daily["date"].is_unique
+    assert positions["date"].unique().tolist() == daily["date"].tolist()
+    assert trades.loc[0, "date"] == daily.loc[0, "date"] == "2024-01-08"
+    assert trades.loc[0, "decision_date"] == "2024-01-05"
+    assert trades.loc[0, "trading_cost"] == pytest.approx(0.0005)
+    by_fold = daily.groupby("fold_index")
+    assert by_fold["transaction_cost"].sum().tolist() == pytest.approx(
+        folds["test_transaction_cost"].tolist()
+    )
+    assert by_fold["net_return"].agg(lambda r: (1 + r).prod() - 1).tolist() == (
+        pytest.approx(folds["test_cumulative_return"].tolist())
+    )
+    assert "Sum of OOS Daily Costs: 0.05%" in (artifact_dir / "report.txt").read_text()
     assert "research_context" in metadata
     assert any(
         entry["column"] == "forward_return_1d"
@@ -6145,6 +6252,63 @@ def test_walk_forward_signal_command_writes_artifact_bundle(
     assert metadata["selected_parameter_values"]
     assert metadata["selection_distribution"]
     assert "Saved walk-forward artifacts" in captured.out
+    assert f"Saved symbol attribution to {artifact_dir / 'oos_attribution.csv'}" in captured.out
+    assert f"Saved cost sensitivity to {artifact_dir / 'oos_cost_sensitivity.csv'}" in captured.out
+    assert f"Saved parameter stability to {artifact_dir / 'parameter_stability.csv'}" in captured.out
+    assert f"Saved HTML report to {artifact_dir / 'index.html'}" in captured.out
+    summary = metadata["walk_forward"]
+    assert summary["switch_count"] == 0
+    assert summary["parameter_switches"] == []
+    assert summary["total_turnover"] == pytest.approx(1.0)
+    assert summary["total_transaction_cost"] == pytest.approx(0.0005)
+    html = (artifact_dir / metadata["html_report_path"]).read_text(encoding="utf-8")
+    assert "No parameter switches. lookback stayed at 2." in html
+    assert "5.00 bp" in html
+    assert "No charts were generated" not in html
+
+
+def test_walk_forward_cash_only_export_has_trade_headers_and_excludes_partial_fold(
+    tmp_path: Path,
+) -> None:
+    """Only Tue–Fri form a full test fold. The next Monday cannot be included."""
+    exit_code = main(
+        [
+            "walk-forward-signal",
+            "--config", "configs/stage2_execution_example.toml",
+            "--parameter", "lookback",
+            "--values", "2",
+            "--train-periods", "5",
+            "--test-periods", "4",
+            "--artifact-dir", str(tmp_path),
+        ]
+    )
+    assert exit_code == 0
+    daily = pd.read_csv(tmp_path / "oos_daily.csv")
+    positions = pd.read_csv(tmp_path / "oos_positions.csv")
+    trades = pd.read_csv(tmp_path / "oos_trades.csv")
+    metadata = json.loads((tmp_path / "metadata.json").read_text(encoding="utf-8"))
+
+    assert daily["date"].tolist() == ["2024-01-09", "2024-01-10", "2024-01-11", "2024-01-12"]
+    assert daily["turnover"].eq(0).all()
+    assert daily["net_nav"].eq(1).all()
+    assert len(positions) == 16
+    assert positions["position_side"].eq("flat").all()
+    assert positions["trade_weight"].eq(0).all()
+    assert positions["target_position_gap"].abs().sum() > 0
+    assert trades.empty
+    assert {"date", "symbol", "trade_weight", "decision_date", "trading_cost"} <= set(trades)
+    assert metadata["additional_tables"]["oos_trades"]["row_count"] == 0
+    attribution = pd.read_csv(tmp_path / "oos_attribution.csv")
+    assert attribution["symbol"].tolist() == sorted(positions["symbol"].unique())
+    zero_columns = ["turnover", "trading_cost", "borrow_cost", "net_return_contribution"]
+    assert attribution[zero_columns].eq(0).all().all()
+    assert 'href="oos_attribution.csv"' in (tmp_path / "index.html").read_text()
+    summary = metadata["walk_forward"]
+    assert summary["periods"] == 4
+    assert summary["last_date"] == "2024-01-12"
+    assert summary["ending_net_nav"] == 1.0
+    assert summary["total_turnover"] == summary["total_transaction_cost"] == 0.0
+    assert (tmp_path / "charts" / "walk_forward_oos.png").stat().st_size > 0
 
 
 def test_walk_forward_signal_command_writes_indexed_experiment_run(
@@ -6184,13 +6348,34 @@ def test_walk_forward_signal_command_writes_indexed_experiment_run(
     assert pd.notna(indexed.loc[0, "overall_cumulative_return"])
     run_dirs = [path for path in experiment_root.iterdir() if path.is_dir()]
     assert len(run_dirs) == 1
+    run = artifacts.load_experiment_registry(experiment_root)["runs"][0]
+    for name in (
+        "oos_daily", "oos_positions", "oos_trades", "oos_attribution", "oos_cost_sensitivity",
+        "candidate_folds", "parameter_stability",
+    ):
+        key = f"{name}_path"
+        csv_path = run_dirs[0] / f"{name}.csv"
+        assert csv_path.is_file()
+        assert Path(indexed.loc[0, key]) == csv_path
+        assert experiment_root / run["artifacts"][key] == csv_path
+    for key, relative in [
+        ("html_path", "index.html"),
+        ("chart_dir", "charts"),
+        ("chart_manifest_path", "charts/manifest.json"),
+    ]:
+        path = run_dirs[0] / relative
+        assert path.exists()
+        assert Path(indexed.loc[0, key]) == path
+        assert experiment_root / run["artifacts"][key] == path
+    assert run["run_id"] in (run_dirs[0] / "index.html").read_text(encoding="utf-8")
     assert "Updated run index" in captured.out
 
 
+@pytest.mark.filterwarnings("error")
 def test_indexed_run_updates_do_not_emit_future_warning(
-    tmp_path: Path, capsys, recwarn
+    tmp_path: Path, capsys
 ) -> None:
-    """Mixed indexed run writes should not emit pandas concat FutureWarning."""
+    """Mixed indexed writes must avoid both dtype and deprecated CSV parser warnings."""
     experiment_root = tmp_path / "mixed_indexed_runs"
 
     sweep_exit_code = main(
@@ -6231,15 +6416,16 @@ def test_indexed_run_updates_do_not_emit_future_warning(
     )
     capsys.readouterr()
 
-    future_warnings = [
-        warning for warning in recwarn if issubclass(warning.category, FutureWarning)
-    ]
     indexed = pd.read_csv(experiment_root / "runs.csv")
 
     assert sweep_exit_code == 0
     assert walk_forward_exit_code == 0
     assert set(indexed["command"]) == {"sweep-signal", "walk-forward-signal"}
-    assert not future_warnings
+    assert indexed["oos_trades_path"].notna().tolist() == [False, True]
+    assert indexed["oos_attribution_path"].notna().tolist() == [False, True]
+    assert indexed["oos_cost_sensitivity_path"].notna().tolist() == [False, True]
+    assert indexed["candidate_folds_path"].notna().tolist() == [False, True]
+    assert indexed["parameter_stability_path"].notna().tolist() == [False, True]
 
 
 def test_list_runs_command_prints_filtered_run_index(
@@ -6491,13 +6677,20 @@ def test_compare_runs_command_writes_artifact_bundle(
         "sweep-signal",
         "walk-forward-signal",
     ]
-    assert metadata["comparison_summary"]["best_run_by_cumulative_return"] is not None
+    assert metadata["comparison_summary"]["comparability"]["status"] == "mixed_scope"
+    assert metadata["comparison_summary"]["best_run_by_cumulative_return"] is None
+    assert metadata["comparison_summary"]["best_run_by_mean_ic"] is None
+    assert "mixed_scope" in report_text and "mixed_scope" in compare_captured.out
+    assert set(pd.read_csv(artifact_dir / "parameter_stability.csv")["run_id"]) == {run_ids[1]}
+    assert set(pd.read_csv(artifact_dir / "oos_cost_sensitivity.csv")["run_id"]) == {run_ids[1]}
     assert chart_manifest["command"] == "compare-runs"
     assert chart_manifest["chart_count"] >= 1
     assert len(summary) == 2
     assert "summary_cumulative_return" in summary.columns
     assert "Sweep Top Candidates" in report_text
     assert "Walk-Forward Folds" in report_text
+    assert "test_total_turnover" in report_text
+    assert "test_transaction_cost" in report_text
     assert "Saved compare artifacts" in compare_captured.out
     assert "Saved compare charts" in compare_captured.out
 
@@ -6980,6 +7173,9 @@ def test_walk_forward_signal_command_writes_output_csv(
     assert output_path.exists()
     written = pd.read_csv(output_path)
     assert "selected_parameter_value" in written.columns
+    assert not list(tmp_path.glob("oos_*.csv"))
+    assert not (tmp_path / "index.html").exists()
+    assert not (tmp_path / "charts").exists()
     assert "Saved walk-forward results" in captured.out
 
 

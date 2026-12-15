@@ -4,22 +4,29 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 import json
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import re
-from typing import Any
+from shutil import copyfile
+from typing import Any, Callable, Mapping
 
 import pandas as pd
 
 from alphaforge.cli.errors import WorkflowError
+from alphaforge.cli.experiment_fingerprints import fingerprint_index_fields
+from alphaforge.common.csv_io import read_csv_round_trip
 
 __all__ = [
     "write_dataframe",
     "write_text",
     "write_json",
+    "parse_artifact_json",
     "write_artifact_bundle",
     "write_indexed_artifact_bundle",
+    "with_run_identity",
+    "publish_imported_run",
     "load_experiment_registry",
     "load_run_index",
+    "indexed_run_directory",
 ]
 
 _EXPERIMENT_REGISTRY_SCHEMA_VERSION = 1
@@ -57,6 +64,20 @@ def write_text(text: str, path: str | Path) -> Path:
     return output_path
 
 
+def parse_artifact_json(data: str | bytes) -> Any:
+    """Reject ambiguous keys and nonstandard numeric literals in archived evidence."""
+    def unique_fields(fields: list[tuple[str, Any]]) -> dict[str, Any]:
+        parsed = dict(fields)
+        if len(parsed) != len(fields):
+            raise WorkflowError("Duplicate fields in experiment JSON.")
+        return parsed
+
+    def invalid_number(value: str) -> None:
+        raise WorkflowError(f"Invalid numeric literal in experiment JSON: {value}.")
+
+    return json.loads(data, object_pairs_hook=unique_fields, parse_constant=invalid_number)
+
+
 def write_json(data: dict[str, Any], path: str | Path) -> Path:
     """Write JSON to disk, creating parent directories as needed."""
     output_path = Path(path)
@@ -88,8 +109,16 @@ def write_artifact_bundle(
     results: pd.DataFrame,
     report_text: str,
     metadata: dict[str, Any],
+    additional_tables: Mapping[str, pd.DataFrame] | None = None,
 ) -> dict[str, Path]:
     """Write a small reproducible artifact bundle for a CLI experiment run."""
+    tables = additional_tables or {}
+    for name in tables:
+        if not re.fullmatch(r"[a-z][a-z0-9_]*", name) or name in {
+            "results", "report", "metadata", "index", "registry"
+        }:
+            raise WorkflowError(f"Invalid additional artifact table name: {name!r}.")
+
     bundle_dir = Path(artifact_dir)
     if bundle_dir.exists() and not bundle_dir.is_dir():
         raise WorkflowError(
@@ -101,14 +130,28 @@ def write_artifact_bundle(
     except OSError as exc:
         raise WorkflowError(f"Failed to create artifact directory {bundle_dir}: {exc}") from exc
 
-    results_path = write_dataframe(results, bundle_dir / "results.csv")
-    report_path = write_text(report_text, bundle_dir / "report.txt")
-    metadata_path = write_json(metadata, bundle_dir / "metadata.json")
-    return {
+    paths = {
         "artifact_dir": bundle_dir,
-        "results_path": results_path,
-        "report_path": report_path,
-        "metadata_path": metadata_path,
+        "results_path": write_dataframe(results, bundle_dir / "results.csv"),
+        "report_path": write_text(report_text, bundle_dir / "report.txt"),
+    }
+    if tables:
+        manifest = {}
+        for name, table in tables.items():
+            path = write_dataframe(table, bundle_dir / f"{name}.csv")
+            paths[f"{name}_path"] = path
+            manifest[name] = {"path": path.name, "row_count": len(table)}
+        metadata = {**metadata, "additional_tables": manifest}
+    paths["metadata_path"] = write_json(metadata, bundle_dir / "metadata.json")
+    return paths
+
+
+def with_run_identity(command_name: str, metadata: dict[str, Any]) -> dict[str, Any]:
+    """Assign an identity before rendering reports so it survives a move between roots."""
+    return {
+        **metadata,
+        "created_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "run_id": _build_run_id(command_name=command_name, metadata=metadata),
     }
 
 
@@ -119,6 +162,8 @@ def write_indexed_artifact_bundle(
     results: pd.DataFrame,
     report_text: str,
     metadata: dict[str, Any],
+    additional_tables: Mapping[str, pd.DataFrame] | None = None,
+    bundle_writer: Callable[..., dict[str, Path]] = write_artifact_bundle,
 ) -> dict[str, Path]:
     """Write an artifact bundle under an experiment root and append a run index."""
     root_dir = Path(experiment_root)
@@ -132,41 +177,93 @@ def write_indexed_artifact_bundle(
     except OSError as exc:
         raise WorkflowError(f"Failed to create experiment root {root_dir}: {exc}") from exc
 
-    created_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    run_id = _build_run_id(command_name=command_name, metadata=metadata)
-    bundle_dir = root_dir / run_id
-
-    enriched_metadata = dict(metadata)
-    enriched_metadata["run_id"] = run_id
-    enriched_metadata["created_at"] = created_at
+    enriched_metadata = with_run_identity(command_name, metadata)
+    bundle_dir = root_dir / enriched_metadata["run_id"]
     enriched_metadata["artifact_dir"] = str(bundle_dir)
+    versions = fingerprint_index_fields(enriched_metadata)
 
-    artifact_paths = write_artifact_bundle(
+    # Publish the index only after the command's full bundle has been written.
+    artifact_paths = bundle_writer(
         bundle_dir,
         results=results,
         report_text=report_text,
         metadata=enriched_metadata,
+        additional_tables=additional_tables,
     )
-    index_path = _append_run_index(
-        root_dir / "runs.csv",
+    _record_run(root_dir, root_dir, command_name, enriched_metadata, artifact_paths, versions)
+    return artifact_paths
+
+
+def _record_run(
+    root: Path, index_dir: Path, command_name: str, metadata: dict[str, Any],
+    artifact_paths: dict[str, Path], versions: dict[str, Any],
+) -> None:
+    """Build the same index entries for fresh and imported experiments."""
+    _append_run_index(
+        index_dir / "runs.csv",
         _build_run_index_row(
             command_name=command_name,
-            metadata=enriched_metadata,
+            metadata=metadata,
             artifact_paths=artifact_paths,
+            versions=versions,
         ),
     )
-    registry_path = _append_experiment_registry(
-        root_dir / "registry.json",
+    _append_experiment_registry(
+        index_dir / "registry.json",
         _build_experiment_registry_run(
             command_name=command_name,
-            metadata=enriched_metadata,
+            metadata=metadata,
             artifact_paths=artifact_paths,
-            experiment_root=root_dir,
+            experiment_root=root,
+            versions=versions,
         ),
     )
-    artifact_paths["index_path"] = index_path
-    artifact_paths["registry_path"] = registry_path
-    return artifact_paths
+    artifact_paths["index_path"] = root / "runs.csv"
+    artifact_paths["registry_path"] = root / "registry.json"
+
+
+def publish_imported_run(
+    stage: Path, root: Path, metadata: dict[str, Any], paths: dict[str, Path],
+) -> dict[str, Path]:
+    """Prepare both indexes beside the staged run, rolling back ordinary publication errors."""
+    target = paths["artifact_dir"]
+    if target.exists() or target.is_symlink():
+        raise WorkflowError(f"Experiment destination already exists: {target}.")
+    index = root / "runs.csv"
+    registry = root / "registry.json"
+    if index.is_symlink() or registry.is_symlink() or index.exists() != registry.exists():
+        raise WorkflowError("Import requires a consistent runs.csv and registry.json pair.")
+    work = stage.parent
+    previous = work / "previous.csv"
+    if index.exists():
+        ids = load_run_index(root)["run_id"].tolist()
+        records = load_experiment_registry(root)["runs"]
+        if len(ids) != len(records) or set(ids) != {record["run_id"] for record in records}:
+            raise WorkflowError("runs.csv and registry.json disagree on experiment identities.")
+        if metadata["run_id"] in ids:
+            raise WorkflowError(f"Experiment root already contains run_id {metadata['run_id']}.")
+        copyfile(index, previous)
+        copyfile(index, work / index.name)
+        copyfile(registry, work / registry.name)
+
+    metadata = {**metadata, "artifact_dir": str(target)}
+    write_json(metadata, stage / "metadata.json")
+    _record_run(root, work, metadata["command"], metadata, paths, fingerprint_index_fields(metadata))
+    stage.rename(target)
+    index_published = False
+    try:
+        (work / index.name).replace(index)
+        index_published = True
+        (work / registry.name).replace(registry)
+    except OSError:
+        target.rename(stage)
+        if index_published:
+            if previous.exists():
+                previous.replace(index)
+            else:
+                index.unlink()
+        raise
+    return paths
 
 
 def load_experiment_registry(experiment_root: str | Path) -> dict[str, Any]:
@@ -204,7 +301,12 @@ def load_run_index(experiment_root: str | Path) -> pd.DataFrame:
     if not index_path.is_file():
         raise WorkflowError(f"Run index path must be a file: {index_path}")
 
-    dataset = pd.read_csv(index_path)
+    dataset = read_csv_round_trip(
+        index_path,
+        dtype={"run_id": str, "config": str, "values": str, "git_commit": str},
+        keep_default_na=False,
+        na_values=[""],
+    )
     required_columns = [
         "run_id",
         "created_at",
@@ -227,6 +329,29 @@ def load_run_index(experiment_root: str | Path) -> pd.DataFrame:
         raise WorkflowError(f"runs.csv does not contain any experiment runs: {index_path}")
 
     return dataset
+
+
+def indexed_run_directory(experiment_root: str | Path, row: pd.Series) -> Path:
+    """Check recorded paths as a group, then resolve against the current experiment root."""
+    root = Path(experiment_root)
+    run_id = str(row["run_id"])
+    directory = root / run_id
+    indexed = PurePosixPath(str(row["artifact_dir"]).replace("\\", "/"))
+    if (
+        indexed.name != run_id or directory.name != run_id or run_id in (".", "..")
+        or directory.is_symlink() or directory.resolve().parent != root.resolve()
+    ):
+        raise WorkflowError(f"Mixed bundle paths in runs.csv for run_id {run_id}.")
+    for key, relative in (
+        ("metadata_path", "metadata.json"), ("results_path", "results.csv"),
+        ("dependency_lock_path", "requirements.lock"), ("snapshot_dir", "inputs"),
+        ("source_snapshot_dir", "source/alphaforge"),
+    ):
+        if key not in ("metadata_path", "results_path") and pd.isna(row.get(key)):
+            continue
+        if PurePosixPath(str(row[key]).replace("\\", "/")) != indexed / relative:
+            raise WorkflowError(f"Mixed bundle paths in runs.csv for run_id {run_id} on {key}.")
+    return directory
 
 
 def _make_json_safe(value: Any) -> Any:
@@ -253,6 +378,7 @@ def _build_run_index_row(
     command_name: str,
     metadata: dict[str, Any],
     artifact_paths: dict[str, Path],
+    versions: dict[str, Any],
 ) -> dict[str, Any]:
     """Build one flattened row for the experiment run index."""
     overall_summary = metadata.get("overall_summary")
@@ -277,10 +403,8 @@ def _build_run_index_row(
         "test_periods": metadata.get("test_periods", ""),
         "row_count": metadata.get("row_count", ""),
         "overall_cumulative_return": overall_cumulative_return,
-        "artifact_dir": str(artifact_paths["artifact_dir"]),
-        "results_path": str(artifact_paths["results_path"]),
-        "report_path": str(artifact_paths["report_path"]),
-        "metadata_path": str(artifact_paths["metadata_path"]),
+        **versions,
+        **{key: str(path) for key, path in artifact_paths.items()},
     }
 
 
@@ -290,6 +414,7 @@ def _build_experiment_registry_run(
     metadata: dict[str, Any],
     artifact_paths: dict[str, Path],
     experiment_root: Path,
+    versions: dict[str, Any],
 ) -> dict[str, Any]:
     """Build one structured registry record for an experiment run."""
     overall_summary = metadata.get("overall_summary")
@@ -319,6 +444,7 @@ def _build_experiment_registry_run(
             "created_at": metadata.get("created_at", ""),
             "command": command_name,
             "lineage": {
+                **versions,
                 "config": metadata.get("config", ""),
                 "parameter": metadata.get("parameter", ""),
                 "values": _normalize_registry_values(metadata.get("values")),
@@ -328,22 +454,8 @@ def _build_experiment_registry_run(
             },
             "summary": summary,
             "artifacts": {
-                "artifact_dir": _path_relative_to_root(
-                    artifact_paths["artifact_dir"],
-                    root=experiment_root,
-                ),
-                "results_path": _path_relative_to_root(
-                    artifact_paths["results_path"],
-                    root=experiment_root,
-                ),
-                "report_path": _path_relative_to_root(
-                    artifact_paths["report_path"],
-                    root=experiment_root,
-                ),
-                "metadata_path": _path_relative_to_root(
-                    artifact_paths["metadata_path"],
-                    root=experiment_root,
-                ),
+                key: _path_relative_to_root(path, root=experiment_root)
+                for key, path in artifact_paths.items()
             },
         }
     )
@@ -354,17 +466,12 @@ def _append_run_index(path: Path, row: dict[str, Any]) -> Path:
     if path.exists() and path.is_dir():
         raise WorkflowError(f"Run index path must be a file path, not a directory: {path}")
 
-    new_row = pd.DataFrame([row])
+    updated = pd.DataFrame([row], dtype=object)
     if path.exists():
-        existing = pd.read_csv(path)
-        all_columns = existing.columns.union(new_row.columns, sort=False)
-        updated = existing.reindex(columns=all_columns).copy()
-        updated.loc[len(updated)] = new_row.reindex(columns=all_columns).iloc[0]
-    else:
-        updated = new_row
-
-    write_dataframe(updated, path)
-    return path
+        # Preserve old cells verbatim. A blank sweep field may hold a number or path later.
+        existing = pd.read_csv(path, dtype=object, keep_default_na=False)
+        updated = pd.concat([existing, updated], ignore_index=True, sort=False)
+    return write_dataframe(updated, path)
 
 
 def _append_experiment_registry(path: Path, run_record: dict[str, Any]) -> Path:
@@ -397,7 +504,7 @@ def _append_experiment_registry(path: Path, run_record: dict[str, Any]) -> Path:
     runs.append(run_record)
     registry["run_count"] = len(runs)
     registry["commands"] = sorted({str(run["command"]) for run in runs})
-    registry["updated_at"] = run_record["created_at"]
+    registry["updated_at"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
     write_json(registry, path)
     return path
@@ -475,7 +582,7 @@ def _normalize_registry_values(value: Any) -> list[Any]:
 def _path_relative_to_root(path: Path, *, root: Path) -> str:
     """Render artifact paths relative to the experiment root when possible."""
     try:
-        return str(path.relative_to(root))
+        return path.relative_to(root).as_posix()
     except ValueError:
         return str(path)
 

@@ -55,6 +55,24 @@ def test_generate_target_weight_orders_exposes_skipped_rebalance_orders() -> Non
     assert not bool(orders["is_rebalance_date"].iloc[0])
 
 
+def test_equal_price_moves_do_not_create_rounding_orders() -> None:
+    """An unchanged fully invested 25/75 book should have only its two entries."""
+    frame = _panel_with_weights(
+        [
+            ("2024-01-02", "A", 100.0, 0.25),
+            ("2024-01-02", "B", 100.0, 0.75),
+            ("2024-01-03", "A", 99.0, 0.25),
+            ("2024-01-03", "B", 99.0, 0.75),
+            ("2024-01-04", "A", 99.0, 0.25),
+            ("2024-01-04", "B", 99.0, 0.75),
+        ]
+    )
+    orders = generate_target_weight_orders(frame)
+
+    assert orders["date"].tolist() == [pd.Timestamp("2024-01-03")] * 2
+    assert orders["executed_order_weight"].tolist() == pytest.approx([0.25, 0.75])
+
+
 def test_generate_target_weight_orders_exposes_turnover_limited_orders() -> None:
     """Turnover caps should show both the executed trade and remaining target gap."""
     frame = _panel_with_weights(
@@ -76,11 +94,12 @@ def test_generate_target_weight_orders_exposes_turnover_limited_orders() -> None
         pd.Timestamp("2024-01-04"),
         pd.Timestamp("2024-01-05"),
     ]
-    assert orders["desired_order_weight"].tolist() == pytest.approx([1.0, 0.5])
-    assert orders["executed_order_weight"].tolist() == pytest.approx([0.5, 0.5])
+    assert orders["previous_weight"].tolist() == pytest.approx([0.0, 0.55 / 1.05])
+    assert orders["desired_order_weight"].tolist() == pytest.approx([1.0, 0.50 / 1.05])
+    assert orders["executed_order_weight"].tolist() == pytest.approx([0.5, 0.50 / 1.05])
     assert orders["unfilled_order_weight"].tolist() == pytest.approx([0.5, 0.0])
     assert orders["realized_turnover_contribution"].tolist() == pytest.approx(
-        [0.5, 0.5]
+        [0.5, 0.50 / 1.05]
     )
     assert orders["target_return_contribution"].tolist() == pytest.approx([0.10, 0.10])
     assert orders["executed_return_contribution"].tolist() == pytest.approx(
@@ -94,13 +113,14 @@ def test_generate_target_weight_orders_exposes_turnover_limited_orders() -> None
 
 def test_generate_target_weight_orders_exposes_turnover_budget_orders() -> None:
     """Turnover budgets should expose budget-limited orders and remaining budget."""
+    # 60% doubles to 75% of equity. February spends 25% topping up, leaving 35%.
     frame = _panel_with_weights(
         [
             ("2024-01-02", "AAPL", 100.0, 0.0),
-            ("2024-01-03", "AAPL", 101.0, 1.0),
-            ("2024-01-04", "AAPL", 102.0, 1.0),
-            ("2024-02-01", "AAPL", 103.0, 0.0),
-            ("2024-02-02", "AAPL", 104.0, 0.0),
+            ("2024-01-03", "AAPL", 100.0, 1.0),
+            ("2024-01-04", "AAPL", 200.0, 1.0),
+            ("2024-02-01", "AAPL", 200.0, 0.0),
+            ("2024-02-02", "AAPL", 200.0, 0.0),
         ]
     )
 
@@ -116,8 +136,8 @@ def test_generate_target_weight_orders_exposes_turnover_budget_orders() -> None:
         pd.Timestamp("2024-02-01"),
         pd.Timestamp("2024-02-02"),
     ]
-    assert orders["executed_order_weight"].tolist() == pytest.approx([0.6, 0.4, -0.2])
-    assert orders["unfilled_order_weight"].tolist() == pytest.approx([0.4, 0.0, -0.8])
+    assert orders["executed_order_weight"].tolist() == pytest.approx([0.6, 0.25, -0.35])
+    assert orders["unfilled_order_weight"].tolist() == pytest.approx([0.4, 0.0, -0.65])
     assert orders["turnover_budget_period"].tolist() == [
         "2024-01",
         "2024-02",
@@ -125,21 +145,22 @@ def test_generate_target_weight_orders_exposes_turnover_budget_orders() -> None:
     ]
     assert orders["turnover_budget_applied"].tolist() == [True, False, True]
     assert orders["turnover_budget_remaining_after"].tolist() == pytest.approx(
-        [0.0, 0.2, 0.0]
+        [0.0, 0.35, 0.0]
     )
 
 
 def test_generate_target_weight_orders_exposes_execution_horizon_orders() -> None:
     """Execution horizons should expose carried orders on non-rebalance dates."""
+    # The first third doubles to half of equity. Split the remaining half in two.
     frame = _panel_with_weights(
         [
             ("2024-01-02", "AAPL", 100.0, 0.0),
             ("2024-01-03", "AAPL", 101.0, 1.0),
             ("2024-01-04", "AAPL", 102.0, 1.0),
-            ("2024-01-05", "AAPL", 103.0, 1.0),
-            ("2024-01-08", "AAPL", 104.0, 1.0),
-            ("2024-01-09", "AAPL", 105.0, 1.0),
-            ("2024-01-10", "AAPL", 106.0, 1.0),
+            ("2024-01-05", "AAPL", 100.0, 1.0),
+            ("2024-01-08", "AAPL", 200.0, 1.0),
+            ("2024-01-09", "AAPL", 200.0, 1.0),
+            ("2024-01-10", "AAPL", 200.0, 1.0),
         ]
     )
 
@@ -158,10 +179,10 @@ def test_generate_target_weight_orders_exposes_execution_horizon_orders() -> Non
         pd.Timestamp("2024-01-10"),
     ]
     assert orders["executed_order_weight"].tolist() == pytest.approx(
-        [0.0, 0.0, 1 / 3, 1 / 3, 1 / 3]
+        [0.0, 0.0, 1 / 3, 0.25, 0.25]
     )
     assert orders["unfilled_order_weight"].tolist() == pytest.approx(
-        [1.0, 1.0, 2 / 3, 1 / 3, 0.0]
+        [1.0, 1.0, 2 / 3, 0.25, 0.0]
     )
     assert orders["execution_horizon_remaining_periods"].tolist() == [0, 0, 3, 2, 1]
     assert orders["execution_horizon_applied"].tolist() == [
@@ -227,9 +248,10 @@ def test_generate_target_weight_orders_exposes_trade_limited_orders() -> None:
         pd.Timestamp("2024-01-05"),
     ]
     assert orders["max_trade_weight"].tolist() == pytest.approx([0.4, 0.4])
-    assert orders["desired_order_weight"].tolist() == pytest.approx([1.0, 0.6])
+    remaining = 1.0 - 0.44 / 1.04
+    assert orders["desired_order_weight"].tolist() == pytest.approx([1.0, remaining])
     assert orders["executed_order_weight"].tolist() == pytest.approx([0.4, 0.4])
-    assert orders["unfilled_order_weight"].tolist() == pytest.approx([0.6, 0.2])
+    assert orders["unfilled_order_weight"].tolist() == pytest.approx([0.6, remaining - 0.4])
     assert orders["realized_turnover_contribution"].tolist() == pytest.approx(
         [0.4, 0.4]
     )

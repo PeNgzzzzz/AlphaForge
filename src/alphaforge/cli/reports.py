@@ -9,12 +9,15 @@ from typing import Any
 import pandas as pd
 
 from alphaforge.analytics import (
+    ParameterStability,
     format_performance_summary,
     format_relative_performance_summary,
 )
+from alphaforge.analytics.performance import format_active_risk
 from alphaforge.backtest import summarize_inventory_path
 from alphaforge.cli.artifacts import write_text
 from alphaforge.cli.errors import WorkflowError
+from alphaforge.cli.walk_forward_html import WALK_FORWARD_STYLES, render_walk_forward_section
 from alphaforge.common import AlphaForgeConfig
 from alphaforge.risk import (
     format_benchmark_risk_summary,
@@ -160,6 +163,7 @@ def build_report_metadata(
         "row_count": int(len(context["backtest"])),
         "report_sections": [section for section in report_sections if section],
         "workflow_configuration": workflow_configuration,
+        "experiment_fingerprints": context.get("experiment_fingerprints"),
         **research_metadata,
         "data_summary": _summarize_market_data(context["market_data"]),
         "data_quality_summary": _summarize_data_quality(context["market_data"]),
@@ -356,8 +360,12 @@ def write_report_html_page(
     report_text: str,
     metadata: dict[str, Any],
     artifact_dir: Path,
+    walk_forward_folds: pd.DataFrame | None = None,
+    walk_forward_attribution: pd.DataFrame | None = None,
+    walk_forward_cost_sensitivity: pd.DataFrame | None = None,
+    walk_forward_stability: ParameterStability | None = None,
 ) -> Path:
-    """Write one self-contained HTML report page for a report artifact bundle."""
+    """Write an offline HTML report page referencing local chart files."""
     chart_bundle = metadata.get("chart_bundle", {})
     chart_entries = chart_bundle.get("charts", []) if isinstance(chart_bundle, dict) else []
     performance_summary = metadata.get("performance_summary")
@@ -381,12 +389,34 @@ def write_report_html_page(
         ),
     ]
     cards_html = "".join(section for section in sections if section)
-    charts_html = "".join(
-        _render_report_chart_card(chart)
-        for chart in chart_entries
-        if isinstance(chart, dict)
-    )
-    title = "AlphaForge Research Report"
+    standalone = metadata.get("command") == "walk-forward-signal"
+    walk_forward = metadata.get("walk_forward")
+    oos_html = ""
+    gallery = []
+    for chart in chart_entries:
+        if not isinstance(chart, dict):
+            continue
+        if walk_forward and chart.get("chart_id") == "walk_forward_oos":
+            oos_html = render_walk_forward_section(
+                walk_forward, chart=chart, standalone=standalone, folds=walk_forward_folds,
+                attribution=walk_forward_attribution, cost_sensitivity=walk_forward_cost_sensitivity,
+                stability=walk_forward_stability,
+            )
+        else:
+            gallery.append(_render_report_chart_card(chart))
+    gallery_html = ""
+    if gallery:
+        heading = "Full-Sample Charts" if oos_html else "Chart Gallery"
+        gallery_html = (
+            f'<section><h2>{heading}</h2>'
+            f'<div class="charts">{"".join(gallery)}</div></section>'
+        )
+    elif not oos_html:
+        gallery_html = (
+            "<section><h2>Chart Gallery</h2>"
+            "<p>No charts were generated for this artifact.</p></section>"
+        )
+    title = "AlphaForge Walk-Forward Report" if standalone else "AlphaForge Research Report"
     config_path = escape(str(metadata.get("config", "")))
     command_name = escape(str(metadata.get("command", "report")))
     report_body = escape(report_text)
@@ -397,6 +427,7 @@ def write_report_html_page(
             "<html lang=\"en\">",
             "<head>",
             "  <meta charset=\"utf-8\">",
+            '  <meta name="viewport" content="width=device-width, initial-scale=1">',
             f"  <title>{title}</title>",
             "  <style>",
             "    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; margin: 0; background: #F6F8FA; color: #102A43; }",
@@ -405,12 +436,18 @@ def write_report_html_page(
             "    p { margin: 0; line-height: 1.5; }",
             "    .hero { background: linear-gradient(135deg, #0B4F6C, #1F9D8B); color: white; border-radius: 18px; padding: 24px; margin-bottom: 24px; }",
             "    .meta { margin-top: 8px; opacity: 0.88; }",
-            "    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; margin-bottom: 24px; }",
+            "    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; margin-bottom: 24px; }",
             "    .card { background: white; border-radius: 16px; padding: 18px; box-shadow: 0 8px 24px rgba(16, 42, 67, 0.08); }",
-            "    .metrics { display: grid; grid-template-columns: 1fr auto; row-gap: 8px; column-gap: 16px; }",
+            "    .metrics { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 16px; overflow-wrap: anywhere; }",
             "    .charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 18px; margin-bottom: 24px; }",
             "    .chart-card img { width: 100%; height: auto; border-radius: 12px; background: #FFF; }",
             "    pre { white-space: pre-wrap; word-break: break-word; background: #0F172A; color: #E2E8F0; border-radius: 16px; padding: 20px; overflow-x: auto; }",
+            "    @media (max-width: 600px) {",
+            "      main { padding: 14px 12px; }",
+            "      .charts, .grid { grid-template-columns: minmax(0, 1fr); }",
+            "      .hero, .card { overflow-wrap: anywhere; }",
+            "    }",
+            WALK_FORWARD_STYLES if oos_html else "",
             "  </style>",
             "</head>",
             "<body>",
@@ -420,19 +457,14 @@ def write_report_html_page(
             f"      <p class=\"meta\">Command: {command_name}</p>",
             f"      <p class=\"meta\">Config: {config_path}</p>",
             "    </section>",
+            oos_html,
+            "    <h2>Full-Sample Backtest</h2>" if oos_html and cards_html else "",
             (
                 f"    <section class=\"grid\">{cards_html}</section>"
                 if cards_html
                 else ""
             ),
-            "    <section>",
-            "      <h2>Chart Gallery</h2>",
-            (
-                f"      <div class=\"charts\">{charts_html}</div>"
-                if charts_html
-                else "      <p>No charts were generated for this artifact.</p>"
-            ),
-            "    </section>",
+            gallery_html,
             "    <section>",
             "      <h2>Text Report</h2>",
             f"      <pre>{report_body}</pre>",
@@ -1893,6 +1925,8 @@ def _render_report_chart_card(chart: dict[str, Any]) -> str:
 def _format_html_metric_value(key: Any, value: Any) -> str:
     """Format one metric value for compact HTML summary cards."""
     scalar = _scalar_or_none(value)
+    if key in ("tracking_error", "information_ratio"):
+        return format_active_risk(key, scalar)
     if scalar is None:
         return "NaN"
     if isinstance(scalar, bool):

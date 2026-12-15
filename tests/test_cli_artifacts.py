@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import csv
 import json
+import math
 from pathlib import Path
 
 import pandas as pd
@@ -76,6 +78,7 @@ def test_write_indexed_artifact_bundle_writes_bundle_and_run_index(
     assert registry_run["artifacts"]["results_path"].endswith("/results.csv")
 
 
+@pytest.mark.filterwarnings("error")
 def test_write_indexed_artifact_bundle_appends_structured_registry(
     tmp_path: Path,
 ) -> None:
@@ -133,6 +136,58 @@ def test_write_indexed_artifact_bundle_appends_structured_registry(
     assert registry["runs"][1]["summary"]["best_candidate"]["parameter_value"] == 3
 
 
+@pytest.mark.filterwarnings("error")
+def test_mixed_appends_preserve_existing_cells_and_optional_columns(tmp_path: Path) -> None:
+    """A blank cell, a literal NA and a numeric-looking label have different meanings."""
+    high = math.nextafter(0.1, math.inf)
+    index = tmp_path / "runs.csv"
+
+    def append(config: str, value: float | None) -> str:
+        metadata: dict[str, object] = {
+            "config": config, "parameter": "lookback", "values": [3], "row_count": 1,
+        }
+        tables = {}
+        command = "sweep-signal"
+        if value is not None:
+            command = "walk-forward-signal"
+            metadata.update(
+                train_periods=20, test_periods=5, selection_metric="mean_ic",
+                overall_summary={"cumulative_return": value},
+            )
+            tables["oos_daily"] = pd.DataFrame({"net_return": [value]})
+        paths = write_indexed_artifact_bundle(
+            tmp_path, command_name=command, results=pd.DataFrame({"value": [3]}),
+            report_text="example", metadata=metadata, additional_tables=tables,
+        )
+        return paths["artifact_dir"].name
+
+    first = append("00017", None)
+    with index.open(newline="", encoding="utf-8") as stream:
+        original = next(csv.DictReader(stream))
+    second = append("NA", high)
+    third = append("folder,with,commas", None)
+    fourth = append("最后一个", 0.1)
+    with index.open(newline="", encoding="utf-8") as stream:
+        rows = list(csv.DictReader(stream))
+    assert list(rows[0]) == [*original, "oos_daily_path"]
+    assert rows[0] == {**original, "oos_daily_path": ""}
+    assert [r["overall_cumulative_return"] for r in rows] == ["", repr(high), "", "0.1"]
+    assert [r["train_periods"] for r in rows] == ["", "20", "", "20"]
+    assert [r["values"] for r in rows] == ["3"] * 4
+
+    frame = load_run_index(tmp_path)
+    assert frame["run_id"].tolist() == [first, second, third, fourth]
+    assert frame["config"].tolist() == ["00017", "NA", "folder,with,commas", "最后一个"]
+    assert frame["values"].tolist() == ["3"] * 4
+    assert frame["row_count"].tolist() == [1] * 4
+    assert frame["overall_cumulative_return"].dropna().tolist() == [high, 0.1]
+    assert frame["oos_daily_path"].isna().tolist() == [True, False, True, False]
+    assert frame["train_periods"].dropna().tolist() == [20, 20]
+    runs = load_experiment_registry(tmp_path)["runs"]
+    assert [r["run_id"] for r in runs] == frame["run_id"].tolist()
+    assert [r["summary"]["overall_cumulative_return"] for r in runs] == [None, high, None, 0.1]
+
+
 def test_load_experiment_registry_rejects_malformed_registry(
     tmp_path: Path,
 ) -> None:
@@ -153,3 +208,20 @@ def test_load_experiment_registry_rejects_malformed_registry(
 
     with pytest.raises(WorkflowError, match="does not contain any runs"):
         load_experiment_registry(experiment_root)
+
+
+@pytest.mark.parametrize("name", ["../outside", "results", "report", "metadata", "registry"])
+def test_additional_tables_cannot_escape_or_replace_bundle_files(
+    tmp_path: Path, name: str
+) -> None:
+    with pytest.raises(WorkflowError, match="Invalid additional artifact table name"):
+        write_indexed_artifact_bundle(
+            tmp_path,
+            command_name="walk-forward-signal",
+            results=pd.DataFrame({"fold_index": [1]}),
+            report_text="report",
+            metadata={},
+            additional_tables={name: pd.DataFrame()},
+        )
+    assert not (tmp_path / "runs.csv").exists()
+    assert not (tmp_path / "registry.json").exists()

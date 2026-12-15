@@ -25,12 +25,16 @@ from alphaforge.analytics import (
     save_quantile_cumulative_chart,
     save_quantile_spread_chart,
     save_rolling_benchmark_risk_chart,
+    save_walk_forward_comparison_chart,
+    save_walk_forward_oos_chart,
 )
 from alphaforge.cli.artifacts import write_json
 from alphaforge.cli.errors import WorkflowError
+from alphaforge.cli.walk_forward_report import WalkForwardReport
 
 __all__ = [
     "write_report_chart_bundle_from_context",
+    "write_walk_forward_chart_bundle",
     "write_compare_chart_bundle",
 ]
 
@@ -42,6 +46,7 @@ def write_report_chart_bundle_from_context(
     workflow_configuration: dict[str, Any],
     config_path: str | None,
     command_name: str,
+    walk_forward: WalkForwardReport | None = None,
 ) -> dict[str, Any]:
     """Write a stable set of static report charts plus a small manifest."""
     chart_dir = Path(output_dir)
@@ -282,20 +287,48 @@ def write_report_chart_bundle_from_context(
             )
         )
 
-    manifest = {
+    if walk_forward is not None:
+        chart_entries.append(_write_walk_forward_chart(walk_forward, chart_dir))
+    metadata = {
         "command": command_name,
         "config": config_path or "",
-        "chart_count": len(chart_entries),
         "workflow_configuration": workflow_configuration,
-        "charts": chart_entries,
     }
-    manifest_path = write_json(manifest, chart_dir / "manifest.json")
-    return {
-        "chart_dir": chart_dir,
-        "manifest_path": manifest_path,
-        "chart_count": len(chart_entries),
-        "charts": chart_entries,
-    }
+    return _write_chart_manifest(chart_dir, chart_entries, metadata)
+
+
+def write_walk_forward_chart_bundle(
+    report: WalkForwardReport, *, output_dir: str | Path
+) -> dict[str, Any]:
+    """Write the OOS chart in the regular portable report layout."""
+    chart_dir = Path(output_dir)
+    entries = [_write_walk_forward_chart(report, chart_dir)]
+    metadata = {"command": "walk-forward-signal", "config": report.summary["config"]}
+    return _write_chart_manifest(chart_dir, entries, metadata)
+
+
+def _write_walk_forward_chart(report: WalkForwardReport, chart_dir: Path) -> dict[str, Any]:
+    path = save_walk_forward_oos_chart(
+        report.daily,
+        chart_dir / "walk_forward_oos.png",
+        switch_dates=[event["date"] for event in report.summary["parameter_switches"]],
+        benchmark_name=report.summary.get("benchmark_name", "Benchmark"),
+    )
+    description = (
+        "Continuous net NAV, realized turnover, trading and borrow costs, "
+        "and parameter switches."
+    )
+    if "benchmark_name" in report.summary:
+        description = (
+            f"Net NAV versus {report.summary['benchmark_name']}, cumulative excess return, "
+            "relative drawdown, realized turnover, daily costs and parameter switches."
+        )
+    return _build_chart_manifest_entry(
+        chart_id="walk_forward_oos",
+        title="Walk-Forward Out-of-Sample Performance",
+        filename=path.name,
+        description=description,
+    )
 
 
 def write_compare_chart_bundle(
@@ -327,11 +360,23 @@ def write_compare_chart_bundle(
             description="Multi-run comparison across cumulative return, Sharpe ratio, and mean IC.",
         )
     ]
-    manifest = {
-        "command": "compare-runs",
-        "chart_count": len(chart_entries),
-        "charts": chart_entries,
-    }
+    if "summary_mean_realized_daily_return_gap" in results or "summary_combined_cost_delta" in results:
+        diagnostic_path = save_walk_forward_comparison_chart(
+            results, chart_dir / "compare_walk_forward.png"
+        )
+        chart_entries.append(_build_chart_manifest_entry(
+            chart_id="compare_walk_forward",
+            title="Walk-Forward Stability and Cost Sensitivity",
+            filename=diagnostic_path.name,
+            description="Selected test minus training rates (bp/day) and cost scenario changes (bp).",
+        ))
+    return _write_chart_manifest(chart_dir, chart_entries, {"command": "compare-runs"})
+
+
+def _write_chart_manifest(
+    chart_dir: Path, chart_entries: list[dict[str, Any]], metadata: dict[str, Any]
+) -> dict[str, Any]:
+    manifest = {**metadata, "chart_count": len(chart_entries), "charts": chart_entries}
     manifest_path = write_json(manifest, chart_dir / "manifest.json")
     return {
         "chart_dir": chart_dir,

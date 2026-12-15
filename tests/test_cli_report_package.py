@@ -31,6 +31,7 @@ def test_build_report_package_returns_report_outputs() -> None:
     assert metadata["config"] == str(config_path)
     assert "workflow_configuration" in metadata
     assert metadata["signal_pipeline_metadata"]["factor"]["name"] == "momentum"
+    assert set(metadata["experiment_fingerprints"]["data"]["sources"]) == {"data"}
     assert "Research Workflow" in build_report_text(config)
 
 
@@ -57,6 +58,7 @@ def test_write_report_artifact_bundle_writes_report_package(
     assert metadata["command"] == "report"
     assert metadata["html_report_path"] == "index.html"
     assert metadata["chart_bundle"]["chart_count"] > 0
+    assert metadata["experiment_fingerprints"]["universe"]["eligible_rows"] == 40
 
 
 def test_write_report_chart_bundle_marks_plot_report_command(

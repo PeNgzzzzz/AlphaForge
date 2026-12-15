@@ -26,7 +26,117 @@ from alphaforge.analytics import (
     save_quantile_cumulative_chart,
     save_quantile_spread_chart,
     save_rolling_benchmark_risk_chart,
+    save_walk_forward_comparison_chart,
+    save_walk_forward_oos_chart,
 )
+from alphaforge.analytics import visualization
+
+
+def test_comparison_charts_keep_shared_id_suffixes_and_distinguish_missing_from_zero(
+    tmp_path: Path, monkeypatch,
+) -> None:
+    frame = pd.DataFrame({
+        "run_id": ["first-lookback", "second-lookback", "third-lookback"],
+        "command": ["walk-forward-signal", "sweep-signal", "walk-forward-signal"],
+        "selection_metric": ["mean_ic", None, "mean_ic"],
+        "summary_cumulative_return": [0.05, 0.12, -0.04],
+        "summary_sharpe_ratio": [1.0, 1.0, None],
+        "summary_mean_ic": [None, 0.0, 0.05],
+        "summary_mean_realized_daily_return_gap": [-0.001, None, 0.0],
+        "summary_double_cost_return": [0.04, None, -0.045],
+        "summary_combined_cost_delta": [-0.02, None, None],
+        "comparison_status": "mixed_scope",
+    })
+    figures = []
+
+    def capture(figure, path):
+        figures.append(figure)
+        visualization.plt.close(figure)
+        return path
+
+    monkeypatch.setattr(visualization, "_save_figure", capture)
+    save_compare_summary_chart(frame, tmp_path / "summary.png")
+    save_walk_forward_comparison_chart(frame, tmp_path / "detail.png")
+    summary, detail = figures
+    for figure in figures:
+        assert "mixed scope" in figure.texts[0].get_text()
+    labels = [tick.get_text() for tick in summary.axes[-1].get_xticklabels()]
+    assert len(set(labels)) == 3
+    left, right = detail.axes
+    assert [tick.get_text() for tick in left.get_yticklabels()] == [labels[0], labels[2]]
+    assert list(left.containers[0].datavalues) == pytest.approx([-10, 0])
+    assert list(right.containers[0].datavalues) == pytest.approx([-100, -50])
+    assert right.containers[1].datavalues[0] == pytest.approx(-200)
+    assert pd.isna(right.containers[1].datavalues[1])
+    assert "N/A" in [t.get_text() for t in right.texts]
+    assert "0.00" in [t.get_text() for t in left.texts]
+
+
+@pytest.mark.parametrize("with_benchmark", [False, True])
+def test_walk_forward_chart_aligns_realized_turnover_costs_and_switches(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, with_benchmark: bool
+) -> None:
+    """Inspect plot data without depending on PNG pixels, fonts or tick spacing."""
+    daily = pd.DataFrame({
+        "date": ["2024-01-05", "2024-01-08", "2024-01-09"],
+        "net_nav": [99.9, 100.0, 101.1],
+        "turnover": [1.0, 0.0, 2.0],
+        "target_turnover": [1.0, 2.0, 0.0],
+        "trading_cost": [0.001, 0.0, 0.002],
+        "borrow_cost": [0.0, 0.0001, 0.0002],
+        "selected_parameter_value": [5, 10, 10],
+    })
+    if with_benchmark:
+        daily["benchmark_nav"] = [101.0, 99.0, 101.25]
+        relative = daily["net_nav"] / daily["benchmark_nav"]
+        daily["excess_cumulative_return"] = relative - 1.0
+        daily["relative_drawdown"] = relative / relative.cummax().clip(lower=1) - 1.0
+    figures = []
+
+    def capture(figure, path):
+        figures.append(figure)
+        visualization.plt.close(figure)
+        return path
+
+    monkeypatch.setattr(visualization, "_save_figure", capture)
+    save_walk_forward_oos_chart(
+        daily, tmp_path / "oos.png", switch_dates=["2024-01-08"], benchmark_name="SPY"
+    )
+    nav, *relative_axes, turnover, cost = figures[0].axes
+    assert len(relative_axes) == (2 if with_benchmark else 0)
+    for panel in figures[0].axes:
+        markers = [line for line in panel.lines if list(line.get_xdata()) == [1, 1]]
+        assert len(markers) == 1
+    nav_lines = [line for line in nav.lines if len(line.get_ydata()) == len(daily)]
+    assert len(nav_lines) == (2 if with_benchmark else 1)
+    assert list(nav_lines[0].get_ydata()) == pytest.approx(daily["net_nav"].tolist())
+    if with_benchmark:
+        assert list(nav_lines[1].get_ydata()) == pytest.approx(daily["benchmark_nav"].tolist())
+        assert nav_lines[1].get_label() == "SPY"
+        trough = daily["relative_drawdown"].idxmin()
+        assert daily.loc[trough, "date"] in relative_axes[1].get_title(loc="right")
+        for axis, column in zip(relative_axes, ("excess_cumulative_return", "relative_drawdown")):
+            line = next(line for line in axis.lines if len(line.get_ydata()) == len(daily))
+            assert list(line.get_ydata()) == pytest.approx(daily[column].tolist())
+    assert list(turnover.containers[0].datavalues) == [1.0, 0.0, 2.0]
+    assert list(cost.containers[0].datavalues) == pytest.approx([10, 0, 20])
+    assert list(cost.containers[1].datavalues) == pytest.approx([0, 1, 2])
+    assert [bar.get_y() for bar in cost.containers[1]] == pytest.approx([10, 0, 20])
+
+
+def test_walk_forward_chart_supports_one_date_and_excludes_initial_selection(tmp_path: Path) -> None:
+    daily = pd.DataFrame({
+        "date": ["2024-01-08"],
+        "net_nav": [1.0],
+        "turnover": [0.0],
+        "trading_cost": [0.0],
+        "borrow_cost": [0.0],
+        "selected_parameter_value": [5],
+    })
+    path = save_walk_forward_oos_chart(daily, tmp_path / "oos.png", switch_dates=[])
+    assert path.stat().st_size > 0
+    with pytest.raises(VisualizationError, match="after the initial selection"):
+        save_walk_forward_oos_chart(daily, path, switch_dates=["2024-01-08"])
 
 
 def test_save_nav_overview_chart_writes_png(tmp_path: Path) -> None:

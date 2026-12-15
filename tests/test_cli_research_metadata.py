@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 import math
 
 import pandas as pd
@@ -84,6 +85,16 @@ def test_build_research_context_metadata_includes_data_benchmark_and_universe() 
         "Synthetic Benchmark"
     )
     assert metadata["signal_pipeline_metadata"]["factor"]["name"] == "momentum"
+
+
+def test_walk_forward_context_preserves_requested_benchmark_features_and_universe() -> None:
+    config = load_pipeline_config("configs/stage4_flagship_example.toml")
+    config = replace(config, dataset=replace(config.dataset, benchmark_rolling_window=3))
+    metadata = build_research_context_metadata(config)
+    assert metadata["universe_summary"]["eligible_rows"] > 0
+    assert "rolling_benchmark_beta_3d" in {
+        entry["column"] for entry in metadata["dataset_feature_metadata"]
+    }
 
 
 def test_metadata_scalar_helpers_convert_json_safe_values() -> None:
