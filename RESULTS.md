@@ -15,7 +15,8 @@ The strongest signals in the current outputs are:
 - [historical replay](#replaying-a-saved-experiment) with a controlled price revision
 - [portable archive verification](#verifying-a-portable-archive) with input hashes and a dependency lock
 - [a complete experiment round trip](#round-trip-a-complete-experiment) including archived source and an installed-code comparison
-- [cross-environment replay checks](#cross-environment-replay-checks) with separate Python, NumPy, indirect dependency and source changes
+- [GitHub Actions verification](#github-actions-verification) of the pandas matrix and Ubuntu-to-macOS migration
+- [local replay controls](#cross-environment-replay-checks) with separate Python, NumPy, indirect dependency and source changes
 
 ## Data And Universe Filtering
 
@@ -436,7 +437,8 @@ set. A second check ran Python with `-I -S`, a separate copy of the package
 source without Git metadata and only the 13 locked distributions copied
 from the virtual environment. The Stage 4 run and two indexed momentum
 sweeps reproduced all ten CSVs byte for byte. Both checks used the same
-machine and interpreter. They leave cross-platform installation untested.
+machine and interpreter. See the [separate hosted run](#replay-across-runners)
+for the Ubuntu-to-macOS check.
 
 Run this from the repository root after generating the archive. It checks
 the file bytes against the saved manifests, then verifies a copy from
@@ -558,9 +560,68 @@ ledger with valid ZIP hashes and missing observations. Ordinary import
 can restore this package for inspection. `import-run --verify` rejects it
 before publication. The [source tests](tests/test_source_snapshot.py)
 use a local marker to check that import and installed-code replay leave
-the archived Python untouched. The isolated check reused the same
-interpreter and installed binaries. Cross-platform installation remains
-untested.
+the archived Python untouched. This local check reused the same
+interpreter and installed binaries.
+
+### GitHub Actions verification
+
+[CI #252](https://github.com/PeNgzzzzz/AlphaForge/actions/runs/49469206401)
+ran on 2026-12-15 for [PR #124](https://github.com/PeNgzzzzz/AlphaForge/pull/124)
+with branch head [`bda70c8`](https://github.com/PeNgzzzzz/AlphaForge/commit/bda70c85adc307c1232d360babf9280ecce76cc4).
+All 15 jobs passed, including the
+[aggregate check](https://github.com/PeNgzzzzz/AlphaForge/actions/runs/49469206401/job/152289205891).
+
+Each Ubuntu 26.04 job below passed `pip check` and all 1,324 tests with
+`python -m pytest -q -W error`. Pytest reported no warnings. The Python
+links open the individual logs with the installed package versions.
+
+| CPython | pandas requirement | Installed pandas | NumPy |
+| --- | --- | --- | --- |
+| [3.10.22](https://github.com/PeNgzzzzz/AlphaForge/actions/runs/49469206401/job/152285040993) | `pandas` | 2.3.3 | 2.2.6 |
+| [3.11.18](https://github.com/PeNgzzzzz/AlphaForge/actions/runs/49469206401/job/152285041252) | `pandas` | 3.1.2 | 2.4.6 |
+| [3.12.16](https://github.com/PeNgzzzzz/AlphaForge/actions/runs/49469206401/job/152285040884) | `pandas` | 3.1.2 | 2.5.5 |
+| [3.13.18](https://github.com/PeNgzzzzz/AlphaForge/actions/runs/49469206401/job/152285041021) | `pandas` | 3.1.2 | 2.5.5 |
+| [3.14.10](https://github.com/PeNgzzzzz/AlphaForge/actions/runs/49469206401/job/152285041146) | `pandas` | 3.1.2 | 2.5.5 |
+| [3.13.18](https://github.com/PeNgzzzzz/AlphaForge/actions/runs/49469206401/job/152285041104) | `pandas==2.3.3` | 2.3.3 | 2.5.5 |
+| [3.13.18](https://github.com/PeNgzzzzz/AlphaForge/actions/runs/49469206401/job/152285041139) | `pandas==3.0.2` | 3.0.2 | 2.5.5 |
+| [3.13.18](https://github.com/PeNgzzzzz/AlphaForge/actions/runs/49469206401/job/152285041046) | `pandas==3.1.2` | 3.1.2 | 2.5.5 |
+
+The floating and pinned 3.1.2 jobs resolved to the same pandas version
+on Python 3.13. Only the pinned job guarantees coverage of 3.1.2 when
+newer releases become available.
+
+#### Replay across runners
+
+The [producer](https://github.com/PeNgzzzzz/AlphaForge/actions/runs/49469206401/job/152285040592)
+used Ubuntu 24.04 x86-64, CPython 3.14.10 and the 13 reference pins.
+Five receivers downloaded the same artifact by ID. Each logged the
+producer's SHA-256 digest. All five imported the two synthetic runs,
+moved the experiment index and reproduced both manifests on re-export.
+
+| Receiver | Change detected | `verified` | Expected `mismatch` |
+| --- | --- | ---: | ---: |
+| [Baseline](https://github.com/PeNgzzzzz/AlphaForge/actions/runs/49469206401/job/152285340149) | Only `__init__.py` in the modified copy. Saved code restored `verified` for both runs. | 4 | 2 |
+| [Python](https://github.com/PeNgzzzzz/AlphaForge/actions/runs/49469206401/job/152285340223) | CPython 3.14.10 to 3.13.18 | 0 | 4 |
+| [Platform](https://github.com/PeNgzzzzz/AlphaForge/actions/runs/49469206401/job/152285340172) | Linux x86-64 to macOS 15 arm64, same Python patch | 0 | 4 |
+| [NumPy](https://github.com/PeNgzzzzz/AlphaForge/actions/runs/49469206401/job/152285340124) | 2.4.4 to 2.4.3 in the runtime fingerprint and lock | 0 | 4 |
+| [six](https://github.com/PeNgzzzzz/AlphaForge/actions/runs/49469206401/job/152285340152) | 1.17.0 to 1.16.0 only in the lock | 0 | 4 |
+
+All **22** reports had `results_status=matched`. The 18 expected
+mismatches identified precisely the changes above. Eleven sweep replays
+checked one table each and eleven walk-forward replays checked eight each.
+All 99 keyed comparisons had zero differing cells at `rtol=1e-9` and
+`atol=1e-12`. Each walk-forward replay reproduced the six daily returns,
+24 position rows, five trades and the synthetic +1.5288% net return.
+
+[The first run](https://github.com/PeNgzzzzz/AlphaForge/actions/runs/49467811406)
+passed with 1,319 tests per job. Its five downloads each emitted
+[Node `DEP0005`](https://github.com/actions/toolkit/issues/2003) during
+automatic extraction. Downloading the raw artifact and validating both ZIP
+names in Python removed the warning in all five jobs. The archived inputs,
+source files, dependency locks and nine result CSVs matched byte for byte
+between CI #251 and #252. [Five new tests](tests/test_ci_experiment_replay.py)
+check that a valid archive preserves the bundles and that missing, duplicate,
+unexpected or traversal entries are rejected before extraction.
 
 ### Cross-environment replay checks
 
@@ -600,9 +661,9 @@ NumPy changed also failed. The sweep results matched in both cases.
 The driver stopped before launching either source snapshot. These rejected
 controls are separate from the 18 reports above.
 
-This transfer test exercised two interpreters on one OS. The separate
-Ubuntu-to-macOS job requires the OS field to change and also checks the
-observed CPU architecture. Its hosted result is outside these measurements.
+These local measurements cover two interpreters on one OS. The
+[hosted replay](#replay-across-runners) adds a fifth receiver on macOS
+using bundles produced on Ubuntu.
 
 Run this in the same shell after the README commands. It uses `$py` and
 `$work` to inspect all nine local walk-forward reports.
@@ -635,7 +696,8 @@ jobs with floating dependencies. Its three [additional combinations](https://doc
 use Python 3.13 and an exact pandas version. They keep coverage of the
 old CSV parser even when a new pandas release becomes the default.
 
-Each row below used a fresh virtual environment on macOS arm64, installed
+This earlier local run preceded the five outer ZIP tests. Each row
+used a fresh virtual environment on macOS arm64, installed
 the project and the indicated pandas requirement together, ran `pip check`
 and executed `python -m pytest -q -W error`. The floating rows show what
 pip selected for this run. Only the pandas requirement differs between
@@ -653,8 +715,8 @@ the three pinned install commands. Transitive dependencies can still vary.
 | 3.13.18 | `pandas==3.1.2` | 3.1.2 | 2.5.5 | 1,319 | 0 |
 
 The same eight requirements also resolved to Linux x86-64 wheels in
-a separate dependency check. The test results above are local. A hosted
-Ubuntu run is still needed to confirm execution on GitHub Actions.
+a separate dependency check. The [hosted matrix](#github-actions-verification)
+records the actual Ubuntu test runs.
 
 **What the matrix caught.** The first run with pandas 2.3.3 and NumPy 2.5.5
 failed seven parameterized cases in [the verification tests](tests/test_verify_run.py).

@@ -1531,9 +1531,9 @@ Run the full suite from the project root with the same warning policy as CI.
 ./.venv/bin/python -m pytest -q -W error
 ```
 
-The existing Python 3.14.4 environment finished with `1319 passed` and no
-warnings. See the [fresh installations](RESULTS.md#local-test-matrix) for
-the exact combinations tested.
+The local Python 3.14.4 and pandas 3.0.2 environment passed all 1,324
+tests with no warnings. See the [GitHub Actions results](RESULTS.md#github-actions-verification)
+for the exact Ubuntu matrix and the Ubuntu-to-macOS replay.
 
 ### pandas compatibility in CI
 
@@ -1632,8 +1632,9 @@ compatibility with arbitrary releases or authenticate third-party archives.
 **Inspect a failure.** In the workflow run, open `replay-<scenario>-<attempt>`
 for the verification JSON and text reports (seven days). The transfer ZIPs
 expire after one day. Rerun the producer and receivers together if needed.
-The [local observations](RESULTS.md#cross-environment-replay-checks) show how
-to distinguish dependency drift from a numerical regression.
+The [hosted results](RESULTS.md#github-actions-verification) and
+[local controls](RESULTS.md#cross-environment-replay-checks) show how to
+distinguish dependency drift from a numerical regression.
 
 **Reproduce locally.** From the repository root, use disposable environments
 with Python 3.14 and 3.13 available. The dependency controls change
