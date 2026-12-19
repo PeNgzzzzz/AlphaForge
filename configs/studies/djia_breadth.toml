@@ -1,0 +1,39 @@
+# Diagnostic extension to the locked study, specified before running new paths.
+# Do not refit, select a winning width or replace earlier results. Share all 167
+# choices from the original score-weighted top-two training across every variant.
+[study]
+id = "djia_breadth_v1"
+parent = "djia_2021_2024_v1"
+holdings = [2, 5, 10, 15, 20, 30]
+# Start at two so equal targets respect the original 60% name cap.
+# Fixed 20d and the frozen rolling rule, both with the original monthly budget.
+# Equal targets isolate rank selection at each K. Also retain the original
+# score formula and cap at every K, with the exact rank weights in both controls.
+# Top two must reproduce all four monthly top-two paths of the gap study.
+# Equal K=30 must reproduce the same-pool benchmark in every draw.
+
+[random]
+seed = 20261217
+draws = 2048
+# Use PCG64([seed, stream, zero-based draw]). Sort independent raw uint64
+# priorities ascending per row, break ties by slot. Slots start in symbol
+# order. New eligible names in symbol order fill vacancies in slot order.
+# Only use the lagged pool on the decision date. Keep all names for marking.
+# Stream 0 (weekly) reshuffles without replacement on each scheduled target
+# used by the OOS book, in chronological order. The first K slots form a
+# nested random portfolio shared across rules, weightings and K.
+# Stream 1 (persistent) permutes the eligible slots once per draw. Apply that
+# bijection to each actual ranked list. This retains target overlap and rank
+# weights when membership is unchanged. Actual turnover may still differ.
+# Include draw zero in every distribution. Never pick or reject a draw by return.
+
+# Report all widths. Primary comparison is compounded net momentum return
+# minus the weekly equal-weight random median at the same K, separately for
+# fixed and rolling. Also show random median minus full-pool equal and check
+# that the two differences reconcile. Compare the persistent control and the
+# score-weighted comparisons separately. No multiplicity-adjusted skill claim.
+# Report empirical midrank percentiles (absolute ties within 1e-12), linear
+# 5th/50th/95th percentiles, annualized volatility (sample SD, 252 sessions),
+# maximum drawdown from initial wealth, fees, turnover and realized effective
+# names. Calendar-year returns use the continuous OOS books, without resets.
+# Random dispersion is conditional on these dates. No independent holdout.

@@ -1,0 +1,26 @@
+# Supplement specified after inspecting the independent prices and discrepancies.
+# The eight original cases are unchanged. These are additional data stresses on
+# the very same observations, with no new target or test family.
+[checks]
+id = "cap_official_checks_2018_2019_v1"
+parent_lock_sha256 = "3ce307cb211d43b53c51540b83563a25a0406103e35a725effd3e7c008f9b7a3"
+cases = ["cta", "actions"]
+
+[cta]
+# Starting from both, replace each already admitted prior-copy observation
+# covered by a CTA listing-market EOD price, regardless of whom it supports.
+# Keep every other observation and all return adjustments. The consolidated
+# field is an audit column only. Do not substitute consolidated for listing.
+# No rerunning the overlap gate after substitution and no Nasdaq inference.
+
+[actions]
+# Starting from total, independently reconstruct all single-session gross
+# returns where the absolute vendor-minus-nominal return difference exceeds
+# one percentage point. The threshold and the 23 input dates are exploratory.
+# Use unadjusted listing prices on the two sessions and distribution amounts
+# or exchange terms. For a Nasdaq name without CTA, retain the vendor's
+# nominal pair. A secondary class needs a genuine same-day price. Document
+# ex dates, timing ambiguities and any unverified distribution. An unsupported
+# row stays at the raw vendor ratio. Change only each reviewed gross return,
+# not the rest of that series or the dollar basis for contracts.
+threshold = 0.01

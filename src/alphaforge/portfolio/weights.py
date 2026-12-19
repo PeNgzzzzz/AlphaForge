@@ -10,13 +10,13 @@ import pandas as pd
 from alphaforge.common.errors import AlphaForgeError
 from alphaforge.common.validation import (
     normalize_choice_string as _common_choice_string,
+    normalize_decision_column,
     normalize_non_negative_float as _common_non_negative_float,
-    normalize_non_empty_string as _common_non_empty_string,
     normalize_optional_finite_float as _common_optional_finite_float,
     normalize_optional_positive_float as _common_optional_positive_float,
     normalize_positive_int as _common_positive_int,
 )
-from alphaforge.data import validate_ohlcv
+from alphaforge.data.market_data import validate_price_panel
 
 
 class PortfolioConstructionError(AlphaForgeError):
@@ -39,6 +39,7 @@ def build_long_only_weights(
     max_group_weight: float | None = None,
     factor_exposure_bounds: Sequence[FactorExposureBound] | None = None,
     weight_column: str = "portfolio_weight",
+    close_only: bool = False,
 ) -> pd.DataFrame:
     """Build a long-only cross-sectional portfolio from daily signal scores."""
     score_column = _normalize_required_column_name(
@@ -78,6 +79,7 @@ def build_long_only_weights(
         position_cap_column=position_cap_column,
         factor_exposure_bounds=factor_exposure_bounds,
         source="long-only portfolio input",
+        close_only=close_only,
     )
     _validate_group_column(dataset, group_column, source="long-only portfolio input")
     dataset[weight_column] = 0.0
@@ -277,14 +279,15 @@ def _prepare_portfolio_input(
     position_cap_column: str | None,
     factor_exposure_bounds: tuple[FactorExposureBound, ...],
     source: str,
+    close_only: bool = False,
 ) -> pd.DataFrame:
-    """Validate the OHLCV panel and the selected signal column."""
+    """Validate the price panel and the selected signal column."""
     if score_column not in frame.columns:
         raise PortfolioConstructionError(
             f"{source} is missing the score column '{score_column}'."
         )
 
-    dataset = validate_ohlcv(frame, source=source).copy()
+    dataset = validate_price_panel(frame, source=source, close_only=close_only)
     parsed_scores = pd.to_numeric(dataset[score_column], errors="coerce")
     invalid_scores = dataset[score_column].notna() & parsed_scores.isna()
     if invalid_scores.any():
@@ -432,7 +435,7 @@ def _normalize_required_column_name(
     parameter_name: str,
 ) -> str:
     """Validate required portfolio input or output column names."""
-    return _common_non_empty_string(
+    return normalize_decision_column(
         value,
         parameter_name=parameter_name,
         error_factory=PortfolioConstructionError,
@@ -637,11 +640,7 @@ def _normalize_group_constraint(
         raise PortfolioConstructionError(
             "group_column and max_group_weight must be configured together."
         )
-    return _common_non_empty_string(
-        group_column,
-        parameter_name="group_column",
-        error_factory=PortfolioConstructionError,
-    )
+    return _normalize_required_column_name(group_column, parameter_name="group_column")
 
 
 def _validate_group_column(

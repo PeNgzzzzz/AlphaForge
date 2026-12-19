@@ -7,6 +7,8 @@ import pytest
 
 from alphaforge.backtest import (
     BacktestError,
+    build_position_ledger,
+    generate_target_weight_orders,
     prepare_daily_backtest_panel,
     run_daily_backtest,
 )
@@ -200,6 +202,65 @@ def test_drift_rejects_missing_price_for_held_position() -> None:
     )
     with pytest.raises(BacktestError, match="2024-01-04.*held.*A"):
         run_daily_backtest(frame)
+
+
+def test_missing_entry_quote_cannot_defer_an_order_to_the_next_observation() -> None:
+    """A is due on Wednesday. Its next quote must not earn two days alongside B."""
+    frame = _panel_with_weights([
+        ("2026-02-03", "A", 100, 1),
+        ("2026-02-03", "B", 100, 0),
+        ("2026-02-04", "B", 101, 1),
+        ("2026-02-05", "A", 150, 0),
+        ("2026-02-05", "B", 101, 0),
+    ])
+    with pytest.raises(BacktestError, match="2026-02-04.*target.*A"):
+        run_daily_backtest(frame)
+
+
+@pytest.mark.parametrize(("delay", "timing"), [(2, "close"), (1, "next_close")])
+def test_entry_requires_a_quote_at_the_start_of_the_return_interval(
+    delay: int, timing: str,
+) -> None:
+    frame = _panel_with_weights([
+        ("2026-02-03", "A", 100, 1),
+        ("2026-02-04", "B", 101, 0),
+        ("2026-02-05", "A", 150, 0),
+    ])
+    with pytest.raises(BacktestError, match="2026-02-05.*previous.*A"):
+        run_daily_backtest(frame, signal_delay=delay, fill_timing=timing)
+
+
+def test_delays_count_portfolio_sessions_even_with_an_intermediate_gap() -> None:
+    """Both endpoints exist when the three-session delay expires."""
+    frame = _panel_with_weights([
+        ("2026-02-02", "A", 80, 1),
+        ("2026-02-03", "B", 100, 0),
+        ("2026-02-04", "A", 100, 0),
+        ("2026-02-05", "A", 110, 0),
+        ("2026-02-06", "A", 110, 0),
+    ])
+    panel = prepare_daily_backtest_panel(frame, signal_delay=2, fill_timing="next_close")
+    stock = panel.loc[panel.symbol == "A"].reset_index(drop=True)
+    assert pd.isna(stock.loc[1, "asset_return"])
+    assert stock.signal_delayed_target_weight.tolist() == [0, 1, 0, 0]
+    assert stock.delayed_target_date.iloc[2] == pd.Timestamp("2026-02-02")
+    assert pd.isna(stock.delayed_target_date.iloc[3])
+    assert stock.effective_weight.tolist() == [0, 0, 1, 0]
+    assert stock.gross_return_contribution.tolist() == pytest.approx([0, 0, 0.1, 0])
+
+
+def test_pending_unfilled_plan_cannot_skip_a_missing_session() -> None:
+    frame = _panel_with_weights([
+        ("2026-02-06", "A", 100, 1),
+        ("2026-02-09", "A", 100, 0),
+        ("2026-02-10", "B", 100, 0),
+    ])
+    frame["limit"] = 0.0
+    with pytest.raises(BacktestError, match="2026-02-10.*pending.*A"):
+        run_daily_backtest(
+            frame, rebalance_frequency="weekly", execution_horizon_periods=2,
+            max_trade_weight_column="limit",
+        )
 
 
 def test_prepare_daily_backtest_panel_supports_weekly_rebalance_frequency() -> None:
@@ -606,6 +667,115 @@ def test_run_daily_backtest_applies_directional_trade_limits() -> None:
     assert bool(fifth_day["sell_limit_applied"])
 
 
+@pytest.mark.parametrize("restriction", ["can_sell_column", "tradable_column"])
+def test_blocked_sale_cannot_fund_a_replacement_or_spend_turnover(
+    restriction: str,
+) -> None:
+    frame = _panel_with_weights([
+        ("2026-02-02", "A", 100, 1),
+        ("2026-02-02", "B", 100, 0),
+        ("2026-02-03", "A", 100, 0),
+        ("2026-02-03", "B", 100, 1),
+        ("2026-02-04", "A", 100, 0),
+        ("2026-02-04", "B", 200, 1),
+        ("2026-02-05", "A", 100, 0),
+        ("2026-02-05", "B", 200, 1),
+    ])
+    frame["allowed"] = True
+    frame.loc[4, "allowed"] = False
+    settings = {restriction: "allowed", "turnover_budget": 3.0}
+    daily = run_daily_backtest(frame, transaction_cost_bps=10, **settings)
+    assert daily.net_exposure.tolist() == [0, 1, 1, 1]
+    assert daily.gross_return.tolist() == [0, 0, 0, 0]
+    assert daily.turnover.tolist() == [0, 1, 0, 2]
+    assert daily.turnover_budget_remaining_after.tolist() == [3, 2, 2, 0]
+    assert daily.transaction_cost.tolist() == pytest.approx([0, 0.001, 0, 0.002])
+    assert daily.cash_limit_applied.tolist() == [False, False, True, False]
+
+    orders = generate_target_weight_orders(frame, **settings)
+    ledger = build_position_ledger(frame, **settings)
+    blocked = orders.loc[orders.date == "2026-02-04"].set_index("symbol")
+    assert blocked.executed_order_weight.to_dict() == {"A": 0, "B": 0}
+    assert blocked.unfilled_order_weight.to_dict() == {"A": -1, "B": 1}
+    assert blocked.cash_limit_applied.to_dict() == {"A": False, "B": True}
+    assert ledger.loc[ledger.cash_limit_applied, "symbol"].tolist() == ["B"]
+
+
+def test_frozen_fractional_book_cannot_spend_rounding_dust() -> None:
+    """0.7 + 0.2 + 0.1 leaves a floating-point residue but no tradable cash."""
+    frame = _panel_with_weights([
+        (date, symbol, 100, weight)
+        for date, targets in [
+            ("2026-02-02", (0.7, 0.2, 0.1, 0)),
+            ("2026-02-03", (0, 0, 0, 1)),
+            ("2026-02-04", (0, 0, 0, 1)),
+        ]
+        for symbol, weight in zip("ABCD", targets)
+    ])
+    frame["can_sell"] = frame["date"] != "2026-02-04"
+    daily = run_daily_backtest(frame, can_sell_column="can_sell", transaction_cost_bps=10)
+    assert daily.cash_limit_applied.iloc[-1]
+    assert daily.holdings_count.iloc[-1] == 3
+    assert daily.turnover.iloc[-1] == 0.0
+    assert daily.transaction_cost.iloc[-1] == 0.0
+
+
+def test_cash_limit_allocates_only_available_proceeds_across_buys() -> None:
+    """A sale of 0.2 and cash of 0.2 fund 0.1 in B and 0.3 in C."""
+    frame = _panel_with_weights([
+        (date, symbol, 100, target)
+        for date, targets in [("2026-02-02", (0.8, 0, 0)),
+                              ("2026-02-03", (0, 0.25, 0.75)),
+                              ("2026-02-04", (0, 0, 0))]
+        for symbol, target in zip("ABC", targets)
+    ])
+    frame["limit"] = 1.0
+    frame.loc[6, "limit"] = 0.2
+    daily, panel = run_daily_backtest(
+        frame, max_trade_weight_column="limit", transaction_cost_bps=10, return_panel=True,
+    )
+    final = panel.loc[panel.date == "2026-02-04"].set_index("symbol")
+    assert final.effective_weight.to_dict() == pytest.approx({"A": 0.6, "B": 0.1, "C": 0.3})
+    assert final.cash_limit_applied.to_dict() == {"A": False, "B": True, "C": True}
+    assert daily.turnover.iloc[-1] == pytest.approx(0.6)
+    assert daily.transaction_cost.iloc[-1] == pytest.approx(0.0006)
+
+
+def test_turnover_scales_both_legs_of_a_funded_switch() -> None:
+    frame = _panel_with_weights([
+        ("2026-02-02", "A", 100, 1),
+        ("2026-02-02", "B", 100, 0),
+        ("2026-02-03", "A", 100, 0),
+        ("2026-02-03", "B", 100, 1),
+        ("2026-02-04", "A", 100, 0),
+        ("2026-02-04", "B", 100, 2),  # A later leveraged target cannot fund today's switch.
+    ])
+    frame["limit"] = [1, 1, 1, 1, 0.4, 1]
+    daily, panel = run_daily_backtest(
+        frame, max_trade_weight_column="limit", turnover_budget=1.5, return_panel=True,
+    )
+    final = panel.loc[panel.date == "2026-02-04"].set_index("symbol")
+    assert final.effective_weight.to_dict() == pytest.approx({"A": 0.75, "B": 0.25})
+    assert daily.turnover.iloc[-1] == pytest.approx(0.5)
+    assert daily.cash_limit_applied.iloc[-1]
+    assert daily.turnover_budget_applied.iloc[-1]
+
+
+@pytest.mark.parametrize("targets", [(1.5, 0.5), (1.5, -0.25)])
+def test_cash_limit_preserves_explicit_leverage_and_signed_targets(
+    targets: tuple[float, float],
+) -> None:
+    frame = _panel_with_weights([
+        ("2026-02-02", "A", 100, targets[0]),
+        ("2026-02-02", "B", 100, targets[1]),
+        ("2026-02-03", "A", 100, 0),
+        ("2026-02-03", "B", 100, 0),
+    ])
+    panel = prepare_daily_backtest_panel(frame)
+    assert panel.loc[panel.date == "2026-02-03", "effective_weight"].tolist() == list(targets)
+    assert not panel.cash_limit_applied.any()
+
+
 def test_run_daily_backtest_charges_borrow_cost_on_short_exposure() -> None:
     """Borrow fees should apply only to realized short exposure."""
     frame = _panel_with_weights(
@@ -930,11 +1100,11 @@ def test_run_daily_backtest_applies_participation_caps() -> None:
     assert bool(third_day["trade_limit_applied"])
 
 
-def test_participation_uses_previous_observed_dollar_volume_per_symbol() -> None:
-    """Gaps, new listings and zero volume must not borrow another symbol's history."""
+def test_participation_uses_previous_session_dollar_volume_per_symbol() -> None:
+    """A flat symbol returning from a gap has no previous-session quote or capacity."""
     frame = _panel_with_weights(
         [
-            ("2024-01-02", "AAPL", 100.0, 1.0),
+            ("2024-01-02", "AAPL", 100.0, 0.0),
             ("2024-01-03", "MSFT", 50.0, 1.0),
             ("2024-01-04", "MSFT", 60.0, 1.0),
             ("2024-01-04", "AAPL", 110.0, 1.0),
@@ -951,11 +1121,13 @@ def test_participation_uses_previous_observed_dollar_volume_per_symbol() -> None
     aapl = panel.loc[panel["symbol"] == "AAPL"]
     msft = panel.loc[panel["symbol"] == "MSFT"]
     assert aapl["participation_trade_weight_limit"].tolist() == pytest.approx(
-        [0.0, 0.4, 0.0]
+        [0.0, 0.0, 0.0]
     )
     assert msft["participation_trade_weight_limit"].tolist() == pytest.approx([0.0, 0.1, 0.48])
-    assert aapl["effective_weight"].tolist() == pytest.approx([0.0, 0.4, 0.44 / 1.06])
-    assert aapl["participation_limit_applied"].tolist() == [False, True, True]
+    assert aapl["effective_weight"].tolist() == [0.0, 0.0, 0.0]
+    assert aapl["participation_limit_applied"].tolist() == [False, False, True]
+    assert pd.isna(aapl["asset_return"].iloc[1])
+    assert pd.isna(aapl["delayed_target_date"].iloc[1])
 
 
 def test_current_volume_cannot_change_same_period_execution_or_return() -> None:
@@ -1154,6 +1326,13 @@ def test_run_daily_backtest_aggregates_long_short_weights_and_nav() -> None:
     assert second_day["holdings_count"] == 2
     assert second_day["gross_nav"] == pytest.approx(1.10)
     assert second_day["net_nav"] == pytest.approx(1.10)
+
+
+@pytest.mark.parametrize("weight", [float("inf"), float("-inf")])
+def test_nonfinite_targets_cannot_authorize_unbounded_buying_power(weight: float) -> None:
+    frame = _panel_with_weights([("2026-02-02", "A", 100, weight)])
+    with pytest.raises(BacktestError, match="non-finite.*portfolio_weight"):
+        prepare_daily_backtest_panel(frame)
 
 
 def test_run_daily_backtest_treats_missing_weights_as_zero_exposure() -> None:

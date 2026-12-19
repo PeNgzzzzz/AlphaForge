@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 
 from alphaforge.common.csv_io import read_csv_round_trip
@@ -26,6 +27,43 @@ CANONICAL_OHLCV_COLUMNS = (
 )
 _NUMERIC_COLUMNS = ("open", "high", "low", "close", "volume")
 _PRICE_COLUMNS = ("open", "high", "low", "close")
+CLOSE_COLUMNS = ("date", "symbol", "close", "raw_close")
+
+
+def validate_price_panel(frame: pd.DataFrame, *, source: str, close_only: bool) -> pd.DataFrame:
+    """Require an explicit opt-in to the traded-close contract at each pipeline stage."""
+    if not isinstance(close_only, bool):
+        raise DataValidationError("close_only must be a boolean.")
+    if close_only:
+        return validate_traded_closes(frame, source=source)
+    return validate_ohlcv(frame, source=source)
+
+
+def validate_traded_closes(frame: pd.DataFrame, *, source: str) -> pd.DataFrame:
+    """Validate an explicit return index and a separate as-traded dollar close."""
+    if not isinstance(frame, pd.DataFrame):
+        raise TypeError("validate_traded_closes expects a pandas DataFrame.")
+    incompatible = {
+        "open", "high", "low", "volume", "raw_volume", "return_close",
+        "price_adjustment_factor", "volume_adjustment_factor",
+    }
+    if (
+        not frame.columns.is_unique or frame.empty or not set(CLOSE_COLUMNS) <= set(frame)
+        or incompatible.intersection(frame)
+    ):
+        raise DataValidationError(f"{source} needs close-only quotes including raw_close, without OHLCV.")
+    result = frame.copy()
+    result["date"] = parse_daily_dates(result.date, source=source, dataset_label="close-only quotes")
+    result["symbol"] = parse_symbols(result.symbol, source=source)
+    if result.duplicated(["symbol", "date"]).any():
+        raise DataValidationError(f"{source} contains duplicate symbol/date rows.")
+    for name in ("close", "raw_close"):
+        values = result[name]
+        if not pd.api.types.is_numeric_dtype(values) or values.dtype.kind not in "iuf":
+            raise DataValidationError(f"{source} needs numeric {name} values.")
+        if values.isna().any() or not np.isfinite(values).all() or values.le(0).any():
+            raise DataValidationError(f"{source} needs finite positive {name} values.")
+    return result.sort_values(["symbol", "date"], ignore_index=True)
 
 
 def load_ohlcv(path: PathLike) -> pd.DataFrame:

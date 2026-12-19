@@ -10,6 +10,7 @@ from alphaforge.backtest.engine import (
     _attach_borrow_cost_fields,
     prepare_daily_backtest_panel,
 )
+from alphaforge.backtest.settlements import SETTLEMENT_FIELDS, carry_execution_rates
 from alphaforge.common.validation import (
     normalize_non_negative_float as _common_non_negative_float,
 )
@@ -27,6 +28,7 @@ _INVENTORY_SUMMARY_COLUMNS = [
 def build_position_ledger(
     frame: pd.DataFrame,
     *,
+    settlements: pd.DataFrame | None = None,
     weight_column: str = "portfolio_weight",
     signal_delay: int = 1,
     fill_timing: str = "close",
@@ -53,6 +55,8 @@ def build_position_ledger(
 
     ``ending_weight`` equals ``starting_weight`` plus ``trade_weight`` before the
     day's return. ``post_return_weight`` becomes the next day's starting weight.
+    With explicit settlements, this last field includes incoming stock
+    and clears the predecessor after its terminal return.
     The ledger does not model share counts, fill prices or intraday execution.
     """
     min_position_weight = _normalize_non_negative_float(
@@ -61,6 +65,7 @@ def build_position_ledger(
     )
     panel = prepare_daily_backtest_panel(
         frame,
+        settlements=settlements,
         weight_column=weight_column,
         signal_delay=signal_delay,
         fill_timing=fill_timing,
@@ -81,6 +86,8 @@ def build_position_ledger(
         turnover_budget=turnover_budget,
         turnover_budget_frequency=turnover_budget_frequency,
     )
+    if settlements is not None:
+        carry_execution_rates(panel, borrow_fee_bps_column)
     panel = _attach_borrow_cost_fields(
         panel,
         borrow_fee_bps_column=borrow_fee_bps_column,
@@ -140,11 +147,13 @@ def build_position_ledger(
             "participation_limit_applied",
             "trade_limit_applied",
             "trade_clip_applied",
+            "cash_limit_applied",
             "turnover_limit_applied",
             "turnover_budget_period",
             "turnover_budget_remaining_before",
             "turnover_budget_remaining_after",
             "turnover_budget_applied",
+            *(SETTLEMENT_FIELDS if settlements is not None else []),
         ],
     ].copy()
     ledger = label_position_rows(ledger)
@@ -155,6 +164,8 @@ def build_position_ledger(
         | ledger["ending_weight"].abs().gt(min_position_weight)
         | ledger["target_position_gap"].abs().gt(min_position_weight)
     )
+    if settlements is not None:
+        active_mask |= ledger["stock_received_weight"].gt(min_position_weight) | ledger["is_settlement"]
     return (
         ledger.loc[active_mask]
         .sort_values(["date", "symbol"], kind="mergesort")

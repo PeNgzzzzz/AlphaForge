@@ -66,6 +66,20 @@ def test_compute_ic_series_supports_pearson_and_spearman() -> None:
     assert spearman["method"].tolist() == ["spearman", "spearman"]
 
 
+@pytest.mark.parametrize("method", ["pearson", "spearman"])
+@pytest.mark.parametrize("constant", ["score", "forward_return_1d"])
+def test_constant_cross_section_has_undefined_ic(method: str, constant: str) -> None:
+    frame = pd.DataFrame({
+        "date": ["2024-01-02"] * 3, "score": [1, 2, 3], "forward_return_1d": [0.1, 0, 0.2],
+    })
+    frame[constant] = 0.1
+    daily = compute_ic_series(
+        frame, signal_column="score", forward_return_column="forward_return_1d", method=method,
+    )
+    assert daily.observations.tolist() == [3]
+    assert daily.ic.isna().all()
+
+
 def test_summarize_ic_reports_mean_spread_and_hit_rate() -> None:
     """IC summary should aggregate mean, dispersion, IR, and hit rate."""
     ic_frame = pd.DataFrame(

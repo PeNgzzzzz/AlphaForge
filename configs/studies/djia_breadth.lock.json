@@ -1,0 +1,13 @@
+{
+  "study_id": "djia_breadth_v1",
+  "protocol_sha256": "84b6bab274aa4193f893b27131d67a09e256de47691309d10909ef38a981f160",
+  "gap_reference_sha256": "c9bb08f569d9c64915f95e7d23c5142dc52d47e0176ce130d7fce0bc16702a54",
+  "equal_top_two_sha256": {
+    "fixed": "e5a69b902d545884550fd302cad79e41c3baec5cfe2eb014807ce3b5981cb3c4",
+    "rolling": "aa9bc559e9c80d05e7cb26ca6f1bb4da8de45e3268c36fd34fb3a9e0a8431550"
+  },
+  "permutation_sha256": {
+    "weekly": "2d12f275b6dee5222538972aa392c37aecd8f62d7ef294bde23c805e5993bdd2",
+    "persistent": "f6a3d4bb37310764cafedcf841b11ca88fa82dc318d5c9fe6ece3bd59fc89938"
+  }
+}

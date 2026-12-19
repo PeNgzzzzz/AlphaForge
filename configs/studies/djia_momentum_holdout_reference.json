@@ -1,0 +1,19 @@
+{
+  "study_id": "djia_momentum_holdout_2025_v1",
+  "holdout_lock_sha256": "9c9511bd22fa84a921fe49fc182e46f60438ff5316bfd41c563dac2b9659c6e1",
+  "decisions_sha256": "f780d2096d5e72ccb17e45c1fedbccfec62c60bcdabedc55d58866f6ecd995ef",
+  "weekly_ranks_sha256": {
+    "fixed": "e38bec160467d7320bd685c9384490ec8a84e29b2c59468fb938b47a1c13504c",
+    "rolling": "cf97e5bad7b44ed07dc23617ecdcc999b8ee6d6f0ce29560bcff6c779a709bb1"
+  },
+  "source_tables_sha256": {
+    "calendar": "52f5839e90e527b25b72e00fcb6dda13d3dfaf674985138b3ddee5aafe146fd8",
+    "daily": "07e0df21b8bc04c269bbc307d38ca3a555f4fddf7a8c2c2e086aba4535f61db3",
+    "decay": "ba72066f3b072c639977b0e98400fb208cfd6566ca86681b3f1f5eca7899fda3",
+    "labels": "ad73dc7a0db64605caed835e8bfc92decc5529c70468555cad4a31cae86eaa98",
+    "regimes": "8766a7bf3bf02a332c7f7b1db4284d04433f2e35f9dab1d590345abc47a7ec1f",
+    "scores": "64aff10d3ba64c1c1ceb85755ee86657667c6d3d48333faa51570d4ca1948377",
+    "yearly": "5accff4cf6754ffc22dbc43880490fe0d7bc8756714fe08548b9c467e8ce80ce",
+    "results": "df8b87edb96e0181ae30c52b2b2b670e2147f64db2e2ec77c99618ce2c030d44"
+  }
+}

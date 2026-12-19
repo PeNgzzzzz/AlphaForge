@@ -1,0 +1,42 @@
+# Availability supplement. Frozen after checking funds, action terms,
+# halts and traded quote support. No new signals, scores, holdings,
+# winners or response statistics have been calculated. The original
+# protocol and the official replication criteria are unchanged.
+[diagnostic]
+parent = "cap_replication_2018_2019_v1"
+parent_sha256 = "0c871a6190f77593ee3c39e83c5853523f3bbd05c07bc1aa8ead64baffdc15d0"
+
+# The full-seat study fails if any required seat is missing. The
+# vacancy-only analysis also fails when a matched name needs a missing
+# endpoint. Show both gates even if an exploratory table can be built.
+# Never use future label completeness to rank, train, grant a seat,
+# change a lookback or move up a runner-up.
+#
+# Auxiliary estimand conditional on observable labels. Keep EVERY
+# date and its as-of seats and selections. In the evaluation layer
+# only, report all missing d+1 or d+6 marks and match observable names
+# using unchanged keys, industries, size bands and daily quota rule.
+# No replacement price, alternative endpoint, date or entire-name
+# deletion. Missingness can be informative. Do not infer replication
+# from this conditional family. No tuning or pooling with 2025.
+panel = "observable_endpoints"
+
+# Audit the difference from the full vacancy-only focal contrast.
+# With the original draws and ranks (including the unmarked names),
+# express its spread as the sum over observed contributions plus
+# one coefficient per missing return. Report coefficients and a
+# sensitivity interval assuming those simple returns lie in [-1, +1].
+# This upper limit is illustrative, not a bound on a real stock.
+# A zero coefficient cancels algebraically. Never impute a return.
+sensitivity_lower = -1.0
+sensitivity_upper = 1.0
+
+# Nonterminal gaps, exchanges without a same-day price for every
+# leg and bankruptcies with unknown proceeds are NOT cash exits.
+# Keep genuine marks on their own dates, with uninterrupted history
+# required anew. Require a proof of zero exposure, no live execution
+# plan and no pending target across every unresolved gap in training.
+# Stop any failed path. No calendar compression, catch-up fills or
+# performance-dependent exclusions. Use cash elections where available,
+# including documented proration. When an allocation is uncertain,
+# use a documented guaranteed mixed option or leave the event unresolved.

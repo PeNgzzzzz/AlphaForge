@@ -16,6 +16,7 @@ from alphaforge.analytics import (
     validate_walk_forward_results,
 )
 from alphaforge.analytics.performance import format_active_risk
+from alphaforge.backtest import BacktestError
 from alphaforge.cli.errors import WorkflowError
 from alphaforge.cli.pipeline import build_dataset_from_config
 from alphaforge.cli.walk_forward import (
@@ -482,6 +483,37 @@ def test_oos_trades_distinguish_partial_execution_from_blocked_targets(tmp_path:
     impact = 0.001 * (1 + 2 * 0.25**2)
     assert costs.loc["double_cost", "total_trading_cost"] == pytest.approx(2 * impact)
     assert costs.loc["combined", "total_trading_cost"] == pytest.approx(impact + 1.5 * 0.0006)
+
+
+def test_missing_entry_quote_at_a_fold_boundary_fails_on_the_due_date(tmp_path: Path) -> None:
+    config = _switching_momentum_config(tmp_path)
+    prices = pd.read_csv(config.data.path)
+    missing = prices.date.eq("2024-01-10") & prices.symbol.eq("A")
+    prices.loc[~missing].to_csv(config.data.path, index=False)
+    with pytest.raises(BacktestError, match="2024-01-10.*targets from 2024-01-09.*A"):
+        _select_switching_folds_by_ic(config)
+
+
+def test_blocked_switch_preserves_cash_and_trade_provenance_across_folds(tmp_path: Path) -> None:
+    config = _switching_momentum_config(tmp_path)
+    prices = pd.read_csv(config.data.path)
+    prices["can_sell"] = ~(prices.date.eq("2024-01-10") & prices.symbol.eq("B"))
+    prices.to_csv(config.data.path, index=False)
+    config = replace(config, backtest=replace(config.backtest, can_sell_column="can_sell"))
+    result = run_walk_forward_with_details(
+        config, parameter_name="lookback", values=[1, 2], train_periods=4, test_periods=2,
+        selection_metric="mean_ic",
+    )
+    daily = result.oos_daily
+    assert daily.net_exposure.tolist() == [1, 1, 1, 1]
+    assert daily.turnover.tolist() == [1, 0, 0, 2]
+    assert daily.cash_limit_applied.tolist() == [False, False, True, False]
+    assert daily.net_return.tolist() == pytest.approx([-0.001, 0, 0, 0.098])
+    positions = result.oos_positions
+    assert positions.loc[positions.cash_limit_applied, "symbol"].tolist() == ["A"]
+    assert result.oos_trades.decision_date.tolist() == list(
+        pd.to_datetime(["2024-01-05", "2024-01-10", "2024-01-10"])
+    )
 
 
 def test_weekly_walk_forward_carries_drifted_weights_into_the_next_fold(tmp_path: Path) -> None:

@@ -1,0 +1,45 @@
+{
+  "study_id": "cap_replication_2018_2019_v1",
+  "files": {
+    "data/raw/cap_replication/basis.csv": "8735e4725e7dca086db796182e0c351f92a75e42819d0937c48c7c615e5dca24",
+    "data/raw/cap_replication/changes.csv": "6ca38c1de61a1ccbd488a35ff613fde2d5aac46b4aa0b01c075fa7a865b2310f",
+    "data/raw/cap_replication/exits.csv": "4f83aff6cba8ea766c1c2e828f6c6bd4f35ff5379a897b7cf88e4dc534232c22",
+    "data/raw/cap_replication/gaps.csv": "2d023494dc69215694a119b204954633ab0665d8536bc3e7e0200edea42fdc01",
+    "data/raw/cap_replication/opening.csv": "ba419a477b0758a3bcb3d0b84b609ae24401330a2ec59d4ca4beec827b5e7853",
+    "data/raw/cap_replication/securities.csv": "ad6af87a18a686939118f244d2c124d69798e0e8f9400e8cb92a9eeab2a87097",
+    "configs/studies/cap_replication.toml": "0c871a6190f77593ee3c39e83c5853523f3bbd05c07bc1aa8ead64baffdc15d0",
+    "configs/studies/cap_replication_inputs.toml": "d4f9ec812a976b98d06f434fee45f804fc7260b233a92dbe7b38e130489f7a7d",
+    "configs/studies/cap_replication_support.toml": "b5e5d1f7684070f6919da19347d7dbaa7f4de5c63300949a750e076821ce5881",
+    "configs/studies/cap_settlement.toml": "1714c3b7a93d1d2ef2f95288f1a82f0beae811a2e1ac6f012a2a8a7f4e56da42",
+    "configs/studies/cap_settlement.lock.json": "0cb793c01f28703e7f9d942401ffc9aec438196aa7c3e77fc4f716e5e36c5a57",
+    "configs/studies/cap_settlement_reference.json": "98f0bce1357d30abb669591187d149867b74c0c2530f35e9b345eb386ac1af19",
+    "configs/studies/cap_momentum.toml": "adf6b6f4cb5cd8bb6bbbdf5bd3327b341a128833ed3e8e415bd9e65207d9c421",
+    "configs/studies/cap_momentum.lock.json": "8626c782b8b534ec82cad837701c425739659eb9d5682856e31efebb39296278",
+    "configs/studies/sp500_momentum.toml": "afdd2ad38808c8ab0cb0e9dd7066358a270fccbdf19aae00db3fe8470ab9c12d",
+    "configs/studies/djia_momentum_diagnostics.toml": "7416d6dbf09abb3583d045b11a2b957dfbf9f47a4ef602ceae2eb1638c28ea12",
+    "configs/studies/djia_momentum_inference.toml": "b2a5b4ef021758a5257b2bf1c71c80e235afbe59e49ebac7ebb71ffb6e0b2bc5",
+    "configs/studies/djia_walk_forward.toml": "5d769e7b71a367c68073c0bae8b056208b852dc8063d025c968a03125a0a6325"
+  },
+  "cache": {
+    "supplements.csv": "f5018fcdf67daa3039d8c7ae03740dd21b97bd0b4f5d169b9cb35a2af7e00009",
+    "market.csv": "04c09f36dc9962ee7f566fddd4a65dbf81395f431a73df0829022e98381598ca"
+  },
+  "streams": {
+    "2018": {
+      "priorities": "85367da9a9c9abad77d99fac2c04790810d8e69822c24ae2a0255a496c502fdf",
+      "joint_starts": {
+        "20": "7dbc094704362b574137788a800c2ee8c1ea3bc104d1f3431eb488306375dbbf",
+        "40": "8532ff41def62ab3b989c3472f68c51b49e1d5fd1a063bd5f08b855015b8cd20",
+        "60": "cee9bd1b2c8924d8d44fc7a03b02afdc4efe67cd0d4f922bdd46dc26d7fca16f"
+      }
+    },
+    "2019": {
+      "priorities": "6be8b3a0369146556438c924117deee86a0ea21352765b9b8aaec5c6d41a0ad8",
+      "joint_starts": {
+        "20": "4319865d32d12b75b2de3d23546628064f0c3b522c88715c742ab4f20ab69e16",
+        "40": "063a203b6de724035db6d4ed4f7c84ae6def459d72162dee84857b7f70b0a808",
+        "60": "87353be908dbdbd38e949e5718bd22ad3ee4baf2478af715ca2a05250e9b058a"
+      }
+    }
+  }
+}

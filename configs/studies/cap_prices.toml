@@ -1,0 +1,48 @@
+# Study identifiers remain the opening symbols after a change of ticker.
+# Only vendor aliases observed during the historical interval belong here.
+[aliases]
+AAMI = "BSIG"
+ADAM = "NYMT"
+BBT = "BHLB"
+CNR = "CEIX"
+CSW = "CSWI"
+GTM = "ZI"
+HTO = "SJW"
+JBTM = "JBT"
+MZTI = "LANC"
+OSG = "AMBC"
+PRSU = "VVI"
+SGI = "TPX"
+
+# Include when-issued prints where available. TIC is auxiliary to NVEE.
+# New WOLF equity and the post-Nasdaq OTC line are successor marks only.
+[first_quotes]
+MRP = "2025-02-05"
+SNDK = "2025-02-13"
+RAL = "2025-06-25"
+TIC = "2025-02-24"
+WOLF_NEW = "2025-09-29"
+LNWO = "2025-11-13"
+
+# Replace a truncated reverse-split ratio and account for the Uniti
+# share exchange. Both amounts are per original share.
+[[conversions]]
+symbol = "OUT"
+date = "2025-01-17"
+to_factor = 1.0
+for_factor = 1.024549
+source = "https://www.sec.gov/Archives/edgar/data/1579877/000157987725000004/out-20250117.htm"
+
+[[conversions]]
+symbol = "UNIT"
+date = "2025-08-04"
+to_factor = 0.6029
+for_factor = 1.0
+source = "https://www.sec.gov/Archives/edgar/data/2020795/000162828025050663/R9.htm"
+
+[[distributions]]
+symbol = "IAC"
+date = "2025-04-01"
+successor = "ANGI"
+shares = 0.5251
+source = "https://people.gcs-web.com/resources/investor-faqs"

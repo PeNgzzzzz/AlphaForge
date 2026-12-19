@@ -1,0 +1,10 @@
+{
+  "study_id": "djia_2021_2024_v1",
+  "study_lock_sha256": "ea5852d4fbf0438fb2f29c3dfb9e517fc68fef5526d9785b4c3c8024016c0908",
+  "decisions_sha256": "04ea1ecd0fa6d6c69296c252e4986a59f450b872fae66f79702fa7fb5b88bca8",
+  "daily_sha256": {
+    "equal_weight": "92d2f7c6101891ed867a1126fb973a59fead0644aa88fbcdd07f73ec3fddf20e",
+    "fixed_20": "d26438e0dec3200cd2d0b3a26be1c4a3e0cfbc5c1675a79a6dfc7acf045ac319",
+    "walk_forward": "fd325bb69d117718f4451a37683a6152683180812fb0af4c4fd108789aab3871"
+  }
+}

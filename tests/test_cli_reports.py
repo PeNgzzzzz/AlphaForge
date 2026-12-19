@@ -48,6 +48,7 @@ def _minimal_report_context() -> dict[str, object]:
                 "execution_horizon_applied": [True, False],
                 "turnover_limit_applied": [False, False],
                 "turnover_budget_applied": [False, True],
+                "cash_limit_applied": [False, True],
                 "short_availability_limit_applied": [True, False],
                 "tradability_limit_applied": [False, True],
                 "buy_limit_applied": [False, True],
@@ -147,6 +148,7 @@ def test_render_report_text_renders_sections_from_precomputed_context() -> None:
     assert "Partial Rebalance Applied Dates: 1/2" in report_text
     assert "Execution Horizon Applied Dates: 1/2" in report_text
     assert "Turnover Budget Applied Dates: 1/2" in report_text
+    assert "Cash Limit Applied Dates: 1/2" in report_text
     assert "Short Availability Limit Applied Dates: 1/2" in report_text
     assert "Tradability Limit Applied Dates: 1/2" in report_text
     assert "Buy Limit Applied Dates: 1/2" in report_text

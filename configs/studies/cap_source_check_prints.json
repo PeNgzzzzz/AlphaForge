@@ -1,0 +1,175 @@
+{
+  "source_id": "cap_source_check_2018_2019_v1",
+  "study_lock_sha256": "e8c00369086022f91565a14744a7e0854483c40b2e97ef5f39d434769d575591",
+  "evidence": "Retrospective. Not a pricing or membership input.",
+  "archive_pattern": "https://cdn.finra.org/equity/regsho/monthly/{file}",
+  "archives": {
+    "FNYXsh201801.zip": "42605d1f8d399fcf4438949f9ccbb333d24bd039061c5cc1cc9428f2d55a3e58",
+    "FNYXsh201802.zip": "ab12fff18f6aa6561d681335e7d8ddd6a7a4efb189ed5a6d56bccd4497dc33c6",
+    "FNYXsh201803.zip": "5b9ae01157e87de7106d7bce804336aef84500e0004e0fa0b2ffb3ddf893f935",
+    "FNYXsh201804.zip": "4498b0c5826dfd03be7b601130cfe2c099426f0ce6ae2e369a1a1fa5c578678f",
+    "FNYXsh201805.zip": "1b235bfcc0d9a02c2befd0b32b5efa8bd64f7e431ea5da96258be81febec6069",
+    "FNYXsh201806.zip": "d8b52bad0f9292bfb9ebbbcdc247b141c918f126686a6939449109e50e6da33b",
+    "FNYXsh201807.zip": "0db6d67eea88ffa6538115c223f51f828de538362c87c02e015ca0d73f7dc8fa",
+    "FNYXsh201808.zip": "4b6c0150c1f95c779683b6f59f0ed14ce4d2cfd5a0dc194b6e19f8eabfe4e49e",
+    "FNYXsh201809.zip": "c3bff856ad88b7eba9de0e088dcdc339d0e6a132065ed8bb431370ac8ee5d608",
+    "FNYXsh201810.zip": "922c9fbf6cf7e48dcd1e5be57c0e402ad18f42c8b03bf3c58de490cf34694ec9",
+    "FNYXsh201811.zip": "9e367a8a7e8149472832596ecac21770392ee6b3855a7c61b64b89c51291a1bb",
+    "FNYXsh201812.zip": "7e6f61ee31164235ef271406872e8083efdd66f8fa060c7a03094c2f42c2b094",
+    "FNYXsh201901.zip": "17ac3db06c0b143b6a6933792989decb29f601958322d43d5f24230548d05bc2",
+    "FNYXsh201902.zip": "e6952a1a3b4e98fa60644e04d7fc5bb8dc5f99f3605f6d6cc980f39bd77f25b6",
+    "FNYXsh201903.zip": "6139b3eef8254f7873c2aa8494a17845b00aa06c118919c7fec40e56324139e5",
+    "FNYXsh201904.zip": "a5a1126b10d156f1a4efb84e8a42be677a1b89bd22a49cc2c1a9c67a5d425e3c",
+    "FNYXsh201905.zip": "ecfe2ef0345d4620474d9bdd359030538b7a8d1fbe15300b047d2586e39bb80b",
+    "FNYXsh201906.zip": "f0093804c6026a86bced9510dc6791f7dc307da256bcb78a19bbbc9c35c530e7",
+    "FNYXsh201907.zip": "2bbeafb23da063128092b8ecabe642a498db783aea990bd48b3e4caaaba675b5",
+    "FNYXsh201908.zip": "cb3c8b338803d45240b1e593ee583fd660fed9a71b71855a99591bceef845dbe",
+    "FNYXsh201909.zip": "6f81e7dc074db727cbdd1de81e6b6d23fe71ab522ef40f9c93fb0e955e54cfa9",
+    "FNYXsh201910.zip": "d1415b3af122b5ebccb1b5ffc313875bc7f6ca06be5f59e7b5ab8dbe7c9dd22d",
+    "FNYXsh201911.zip": "7e58631bdb3a7b66197da1a693ebfa47d8fa77b57f31303068bd2758ad24a16d",
+    "FNYXsh201912.zip": "45e1b5dd5646479a7415401d192cd0908a93a7771f77c283869d5c32e984121d"
+  },
+  "additional_closes": [
+    {
+      "target": "ALOG",
+      "ticker": "ALOG",
+      "issuer": "Analogic",
+      "date": "2018-06-22",
+      "price": 83.95,
+      "url": "https://chartexchange.com/symbol/nasdaq-alog/historical/"
+    },
+    {
+      "target": "BKMU",
+      "ticker": "BKMU",
+      "issuer": "Bank Mutual",
+      "date": "2018-01-31",
+      "price": 10.4,
+      "url": "https://chartexchange.com/symbol/nasdaq-bkmu/historical/"
+    },
+    {
+      "target": "BOBE",
+      "ticker": "BOBE",
+      "issuer": "Bob Evans",
+      "date": "2018-01-11",
+      "price": 77.01,
+      "url": "https://chartexchange.com/symbol/nasdaq-bobe/historical/"
+    },
+    {
+      "target": "CCC",
+      "ticker": "CCC",
+      "issuer": "Calgon Carbon",
+      "date": "2018-03-08",
+      "price": 21.5,
+      "url": "https://6ix.com/stock/nyse-ccc/calgon-carbon-corp"
+    },
+    {
+      "target": "CHSP",
+      "ticker": "CHSP",
+      "issuer": "Chesapeake Lodging",
+      "date": "2019-09-17",
+      "price": 27.17,
+      "url": "https://chartexchange.com/symbol/nyse-chsp/historical/"
+    },
+    {
+      "target": "CPLA",
+      "ticker": "CPLA",
+      "issuer": "Capella Education",
+      "date": "2018-07-31",
+      "price": 104,
+      "url": "https://chartexchange.com/symbol/nasdaq-cpla/historical/"
+    },
+    {
+      "target": "DEL",
+      "ticker": "DEL",
+      "issuer": "Deltic Timber",
+      "date": "2018-02-20",
+      "price": 93.28,
+      "url": "https://www.chartmill.com/stock/quote/DEL/technical-analysis"
+    },
+    {
+      "target": "DST",
+      "ticker": "DST",
+      "issuer": "DST Systems",
+      "date": "2018-04-16",
+      "price": 83.99,
+      "url": "https://www.investing.com/equities/dst-systems-inc-historical-data"
+    },
+    {
+      "target": "FINL",
+      "ticker": "FINL",
+      "issuer": "Finish Line",
+      "date": "2018-06-15",
+      "price": 13.51,
+      "url": "https://chartexchange.com/symbol/nasdaq-finl/historical/"
+    },
+    {
+      "target": "FNGN",
+      "ticker": "FNGN",
+      "issuer": "Financial Engines",
+      "date": "2018-07-18",
+      "price": 44.95,
+      "url": "https://chartexchange.com/symbol/nasdaq-fngn/historical/"
+    },
+    {
+      "target": "FOX",
+      "ticker": "TFCF",
+      "issuer": "Twenty-First Century Fox Class B",
+      "date": "2019-03-19",
+      "price": 49.61,
+      "url": "https://chartexchange.com/symbol/nasdaq-tfcf/historical/"
+    },
+    {
+      "target": "FOXA",
+      "ticker": "TFCFA",
+      "issuer": "Twenty-First Century Fox Class A",
+      "date": "2019-03-19",
+      "price": 49.69,
+      "url": "https://chartexchange.com/symbol/nasdaq-tfcfa/historical/"
+    },
+    {
+      "target": "LNCE",
+      "ticker": "LNCE",
+      "issuer": "Snyder's-Lance",
+      "date": "2018-03-23",
+      "price": 49.98,
+      "url": "https://chartexchange.com/symbol/nasdaq-lnce/historical/"
+    },
+    {
+      "target": "MSCC",
+      "ticker": "MSCC",
+      "issuer": "Microsemi",
+      "date": "2018-05-25",
+      "price": 68.74,
+      "url": "https://chartexchange.com/symbol/nasdaq-mscc/historical/"
+    },
+    {
+      "target": "SCMP",
+      "ticker": "SCMP",
+      "issuer": "Sucampo",
+      "date": "2018-02-12",
+      "price": 18,
+      "url": "https://chartexchange.com/symbol/nasdaq-scmp/historical/"
+    },
+    {
+      "target": "SHLM",
+      "ticker": "SHLM",
+      "issuer": "Schulman",
+      "date": "2018-08-20",
+      "price": 44,
+      "url": "https://chartexchange.com/symbol/nasdaq-shlm/historical/"
+    },
+    {
+      "target": "SNI",
+      "ticker": "SNI",
+      "issuer": "Scripps Networks",
+      "date": "2018-03-06",
+      "price": 90.04,
+      "url": "https://www.chartmill.com/stock/quote/SNI/profile"
+    }
+  ],
+  "tables_sha256": {
+    "results": "d014c2b731897e21cc22e4fee81710c0657da19b0f2f859b0d347acf3e88789b",
+    "additional_closes": "6087dbac5925182f288c0e5deb8e1dc5d4ccc4393263453ace1b6301325e3828"
+  },
+  "source_reference_sha256": "1a8673d66d531a3aab1f18b5d91f54317bf717c10bc88a37de46490212cc1e9f"
+}

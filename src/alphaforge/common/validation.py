@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Collection, Sequence
 import math
+import re
 
 import pandas as pd
 
@@ -11,6 +12,7 @@ ExceptionFactory = Callable[[str], Exception]
 
 __all__ = [
     "normalize_choice_string",
+    "normalize_decision_column",
     "normalize_finite_float",
     "normalize_non_negative_float",
     "normalize_non_empty_string",
@@ -151,6 +153,26 @@ def normalize_non_empty_string(
     if not isinstance(value, str) or not value.strip():
         raise error_factory(f"{parameter_name} must be a non-empty string.")
     return value.strip()
+
+
+def normalize_decision_column(
+    value: object,
+    *,
+    parameter_name: str,
+    declared_label: str | None = None,
+    error_factory: ExceptionFactory = ValueError,
+) -> str:
+    """Keep diagnostic labels out of same-row decision inputs and outputs."""
+    column = normalize_non_empty_string(
+        value, parameter_name=parameter_name, error_factory=error_factory,
+    )
+    # Protect the whole generated label family, even on precomputed panels
+    # containing more horizons than the current configuration requests.
+    if column == declared_label or re.fullmatch(r"forward_return_[0-9]+d", column):
+        raise error_factory(
+            f"{parameter_name} cannot use future label '{column}' as a decision column."
+        )
+    return column
 
 
 def normalize_choice_string(

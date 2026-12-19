@@ -1,0 +1,76 @@
+# Data contract for the frozen historical replication. All dates inclusive.
+[archive]
+# Raw quotes are excluded from version control. The two archives and
+# two supplemental series can be projected locally by the input script.
+daily = "https://www.kaggle.com/datasets/meliodaz/crsp-with-mkt-ret-68-24/versions/1"
+daily_sha256 = "0aaf4f22aca6525ddf8500314b019dda65f4a21649a0b57b602dc244d2985ecc"
+alternate = "https://www.kaggle.com/datasets/jacksoncrow/stock-market-dataset/versions/2"
+alternate_sha256 = "072d36a18e3e2f675e7775fcd4ff1af6508a439dc7c39d73ce3be2b432f0f356"
+facts_sha256 = "667ca18bcb482394336ad504769d7ee78bb39e0de3c2308274bf2df660bb3340"
+filings = "https://huggingface.co/datasets/kapilrao/SEC_filings_1994_2024/tree/6ca91ab8b1817752ad9775f4204886411724fea4/data"
+filings_parts = [6, 9, 11]
+# Cleaned opening rows include the exact schedule row, accession and CIK.
+# These are audit sources. The study consumes the locked transcriptions.
+
+[years.2018]
+schedule = "https://www.sec.gov/Archives/edgar/data/1100663/000119312518063612/d539192dnq.htm"
+schedule_sha256 = "79229626f2201dfa1281c9883eb96ec029a3b4e2945798852bccd35bc662938e"
+rated = 1376
+events = 51
+
+[years.2018.first_quotes]
+NVT = "2018-05-01"
+APY = "2018-05-09"
+PRSP = "2018-06-01"
+WH = "2018-06-01"
+KDP = "2018-07-10"
+KLXE = "2018-09-17"
+GTX = "2018-10-01"
+REZI = "2018-10-29"
+LIN = "2018-10-31"
+ACA = "2018-11-01"
+ETRN = "2018-11-13"
+
+[years.2019]
+schedule = "https://www.sec.gov/Archives/edgar/data/1100663/000119312519059323/d655820dnq.htm"
+schedule_sha256 = "f00a3558edc34fcdc25b9f0fadb967a8e4afab233a239b45aab6d84cd54326c3"
+rated = 1381
+events = 52
+
+[years.2019.first_quotes]
+CVET = "2019-02-08"
+FOX-NEW = "2019-03-19"
+FOXA-NEW = "2019-03-19"
+DOW = "2019-04-02"
+KTB = "2019-05-23"
+CTVA = "2019-06-03"
+AMCR = "2019-06-11"
+PNTG = "2019-10-01"
+
+# Supplement only missing exchange rows on the same share basis.
+# Each series must also match the preceding actual traded close.
+[supplements.SNCR]
+first = "2018-05-14"
+last = "2018-09-28"
+file = "stocks/SNCR.csv"
+source = "https://www.sec.gov/Archives/edgar/data/1131554/000113155418000043/sncr-03311710xqjkcd.htm"
+
+[supplements.SMCI]
+first = "2018-08-23"
+last = "2018-12-03"
+file = "stocks/SMCI.csv"
+source = "https://s204.q4cdn.com/707617056/files/doc_financials/2018/q4/b054aa46-88a6-4f58-8cb6-b4cbbc1d2f63.pdf#page=32"
+
+[supplements.MDXG]
+first = "2018-11-08"
+last = "2018-12-03"
+file = "MDXG.json"
+url = "https://query1.finance.yahoo.com/v8/finance/chart/MDXG?period1=1540944000&period2=1543881600&interval=1d&events=div%2Csplits"
+source = "https://www.sec.gov/Archives/edgar/data/1376339/000135445719000094/mdxgdelistreason.txt"
+
+[supplements.TTS]
+first = "2019-11-11"
+last = "2019-12-04"
+file = "TTSH.json"
+url = "https://query1.finance.yahoo.com/v8/finance/chart/TTSH?period1=1572825600&period2=1575504000&interval=1d&events=div%2Csplits"
+source = "https://www.sec.gov/Archives/edgar/data/1552800/000155280021000005/ttsh-20201231x10k.htm"
