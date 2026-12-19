@@ -1,43 +1,55 @@
 # Results
 
-This page summarizes the bundled examples, a [four-year historical study](#four-year-validation), its [2025 momentum holdout](#momentum-on-the-2025-holdout) and a [same-date comparison with S&P 500 stocks](#momentum-across-stock-universes). Daily weights drift with prices. Each portfolio starts in cash and carries its holdings across all walk-forward test windows.
-
-Most examples use ten synthetic trading dates. The cross-window trade check uses the bundled 100-date Alpha Vantage sample. The separate historical study covers 1,045 dates for 33 stocks and SPY. These exercises test accounting, reproducibility and historical performance. They cannot establish persistent alpha.
-
 ## Overview
 
-Start with [a three-part AAPL purchase](#tracing-a-trade-across-folds).
-Follow the last trade from its February 27 decision to the March 4 portfolio
-cost, then check the saved results against a fresh run.
+**The historical samples do not establish a reliable momentum advantage.**
+Rolling selection lagged equal weights by 23.70 percentage points after
+costs in 2021–2024. Only one of four negative five-session estimates kept
+its sign on the 2025 Dow holdout. A size effect found that year failed to
+repeat consistently in 2018 and 2019. Both earlier samples had incomplete
+coverage.
 
-Other worked examples cover
+| Evidence | What to examine |
+| --- | --- |
+| [Accounting](#tracing-a-trade-across-folds) | Trace a three-part AAPL purchase across two folds. The [2×2 timing experiment](#fill-timing-and-reselection) separates execution delay from retraining on the same 60 sessions. |
+| [Portfolio performance](#four-year-validation) | Compare rolling selection with same-pool equal weights and three fixed lookbacks. Isolate the [turnover budget](#four-year-return-gap-attribution) and compare [six portfolio sizes](#selection-and-concentration-risk) with matched random selections. |
+| [Ranking skill](#momentum-signal-diagnostics) | Check return horizons, quintiles, signal age and market state. Follow [block resampling, permutations and multiple testing](#statistical-robustness-of-momentum) into the [time holdout](#momentum-on-the-2025-holdout) and [S&P 500 comparison](#momentum-across-stock-universes). |
+| [Training and size](#momentum-across-market-caps) | Compare S&P 500, 400 and 600 stocks within industries. [Settle exits and vary the training pool](#exit-settlement-and-local-retraining), then [repeat across years](#size-and-reselection-in-two-earlier-years). |
+| [Data quality](#historical-source-checks) | Trace [one price through three training choices](#closing-prices-and-independent-returns). Measure [157 vacant seat-days](#historical-seat-shortfalls) separately and [together with nine unresolved returns](#vacant-seats-and-missing-returns-together). |
+| [Reproducibility](#github-actions-verification) | Inspect the hosted test matrix and replay reports. Compare [local controls](#cross-environment-replay-checks), [NumPy 2.5.5 compatibility](#numpy-255-compatibility) and the [training benchmark](#walk-forward-training-replay-benchmark). |
 
-- lagged and auditable universe filtering
-- explicit execution and benchmark-relative accounting
-- [a 2×2 experiment](#fill-timing-and-reselection) separating fill delay from changes in the selected lookbacks
-- [four years of out-of-sample returns](#four-year-validation) against same-universe equal weights and three fixed parameters
-- [return gap attribution](#four-year-return-gap-attribution) across selection, weighting, budget, rolling lookbacks and their interaction
-- [selection and concentration risk](#selection-and-concentration-risk) at six target sizes with matched random portfolios
-- [momentum signal diagnostics](#momentum-signal-diagnostics) across return horizons, quintiles, signal ages and market states
-- [statistical robustness of momentum](#statistical-robustness-of-momentum) with circular block resampling, persistent permutations and multiple testing
-- [a separate 2025 momentum sample](#momentum-on-the-2025-holdout) with a locked roster and a comparison against the four original estimates
-- [momentum across stock universes](#momentum-across-stock-universes) with historical S&P membership, matched 30-stock panels and a separate refit
-- [momentum across market caps](#momentum-across-market-caps) with historical S&P 500, 400 and 600 panels and industry matching
-- [exit settlement and local retraining](#exit-settlement-and-local-retraining) with a 3×3 comparison of evaluation pools and training paths
-- [the same interaction in 2018 and 2019](#size-and-reselection-in-two-earlier-years) with joint inference, coverage checks and 103 contractual exits
-- [historical source checks](#historical-source-checks) with alternate fund holdings, traded closes, halt records and exit valuations
-- [close and total-return checks](#closing-prices-and-independent-returns) tracing a disputed Mattel quote through three training windows
-- [historical seat shortfalls](#historical-seat-shortfalls) tracing 157 vacant seat-days through industry matching, ranks and the joint estimate
-- [vacant seats and missing returns together](#vacant-seats-and-missing-returns-together) pairing both changes on the one shared date
-- [walk-forward training timings](#walk-forward-training-replay-benchmark) with exact comparisons of every result table
-- full report packaging with text, metadata, charts, and HTML
-- [data, code, runtime and universe checks](#experiment-fingerprint-controls) before ranking saved experiments
-- [historical replay](#replaying-a-saved-experiment) with a controlled price revision
-- [portable archive verification](#verifying-a-portable-archive) with input hashes and a dependency lock
-- [a complete experiment round trip](#round-trip-a-complete-experiment) including archived source and an installed-code comparison
-- [GitHub Actions verification](#github-actions-verification) of the pandas matrix and Ubuntu-to-macOS migration
-- [local replay controls](#cross-environment-replay-checks) with separate Python, NumPy, indirect dependency and source changes
-- [NumPy 2.5.5 compatibility](#numpy-255-compatibility) with clean checkouts and byte comparisons of historical results
+### How to read the estimates
+
+The four-year study spans 1,045 dates for 33 historical Dow stocks and
+SPY. Portfolios start from cash once, then carry holdings and pending
+orders through test windows. Returns include simulated costs. Signal tests
+measure gross returns from the next close. The size interaction measures
+how changing both panels’ training pool moves their small-minus-large
+quintile spread difference.
+
+The earlier-years estimate changed as the evidence changed. Keep the
+three comparisons separate.
+
+| 2018–2019 comparison | Joint interaction | Interpretation |
+| --- | ---: | --- |
+| [Original observable endpoints](#size-and-reselection-in-two-earlier-years) | +1.191 bp | Equal weight per year. The pointwise 95% interval spans −19.93 to +21.00 bp. |
+| [Original closes with three additional endpoint marks](#closing-prices-and-independent-returns) | +1.080 bp | Nine outcomes still lack a price. Changing the close source can reverse the sign. |
+| [Joint sensitivity at those closes](#does-the-replication-decision-change) | −8.767 to +11.093 bp | Range of point estimates under the wider return assumptions. Every admissible 95% interval includes zero. |
+
+### What can be replayed
+
+The bundled examples use ten synthetic dates or the 100-date Alpha Vantage
+sample. Check [universe filtering](#data-and-universe-filtering), [execution
+and costs](#execution-and-benchmark-aware-backtest), [report packaging](#full-report-artifact)
+and [fingerprint controls](#experiment-fingerprint-controls). To review a
+saved run, follow the [price revision](#replaying-a-saved-experiment),
+[portable archive](#verifying-a-portable-archive) and [complete round trip](#round-trip-a-complete-experiment).
+
+The [study configurations](configs/studies/) and selected evidence tables
+are included. The historical price archives are separate. The hosted jobs
+exercise the full offline test suite and migrate two synthetic runs.
+[Historical CSV comparisons](#numpy-255-compatibility) use the frozen
+inputs locally.
 
 ## Data And Universe Filtering
 
@@ -586,6 +598,63 @@ interpreter and installed binaries.
 
 ### GitHub Actions verification
 
+#### Frozen research acceptance
+
+[CI #257](https://github.com/PeNgzzzzz/AlphaForge/actions/runs/50431459341) on 2026-12-19 ran against the frozen study snapshot
+[b710a5c](https://github.com/PeNgzzzzz/AlphaForge/commit/b710a5c040250b3b9a7c635e5f2944b7a8a7d863) on [PR #126](https://github.com/PeNgzzzzz/AlphaForge/pull/126).
+All 15 jobs passed, including [required-checks](https://github.com/PeNgzzzzz/AlphaForge/actions/runs/50431459341/job/155613529237).
+The 14 jobs with checkouts tested the same temporary merge commit
+`d5dcf81`. Its file tree matched the PR head. Each of the eight Ubuntu 26.04 environments passed
+`pip check` and **1,992 tests** with `python -m pytest -q -W error`.
+Pytest reported no skips or warnings. The Python links open the job logs.
+
+| CPython | Requested pandas | Installed pandas | NumPy |
+| --- | --- | --- | --- |
+| [3.10.22](https://github.com/PeNgzzzzz/AlphaForge/actions/runs/50431459341/job/155605737338) | `pandas` | 2.3.3 | 2.2.6 |
+| [3.11.18](https://github.com/PeNgzzzzz/AlphaForge/actions/runs/50431459341/job/155605737327) | `pandas` | 3.1.2 | 2.4.6 |
+| [3.12.16](https://github.com/PeNgzzzzz/AlphaForge/actions/runs/50431459341/job/155605737520) | `pandas` | 3.1.2 | 2.5.5 |
+| [3.13.18](https://github.com/PeNgzzzzz/AlphaForge/actions/runs/50431459341/job/155605737429) | `pandas` | 3.1.2 | 2.5.5 |
+| [3.14.11](https://github.com/PeNgzzzzz/AlphaForge/actions/runs/50431459341/job/155605737507) | `pandas` | 3.1.2 | 2.5.5 |
+| [3.13.18](https://github.com/PeNgzzzzz/AlphaForge/actions/runs/50431459341/job/155605737578) | `pandas==2.3.3` | 2.3.3 | 2.5.5 |
+| [3.13.18](https://github.com/PeNgzzzzz/AlphaForge/actions/runs/50431459341/job/155605737580) | `pandas==3.0.2` | 3.0.2 | 2.5.5 |
+| [3.13.18](https://github.com/PeNgzzzzz/AlphaForge/actions/runs/50431459341/job/155605737576) | `pandas==3.1.2` | 3.1.2 | 2.5.5 |
+
+The [producer](https://github.com/PeNgzzzzz/AlphaForge/actions/runs/50431459341/job/155605737132) used Ubuntu 24.04 x86-64, CPython 3.14.10 and
+the [13 pinned packages](.github/replay-requirements.txt). The producer and test
+matrix resolved Python 3.14 separately. Each receiver
+downloaded artifact `17285988780` with the same SHA-256 digest
+`e74bca5ffb815b45458318a8e4b2718897b09b7d41e42af5d4df9224ded4d9db`.
+
+| Receiver | Expected change | Verified | Expected mismatch |
+| --- | --- | ---: | ---: |
+| [Baseline](https://github.com/PeNgzzzzz/AlphaForge/actions/runs/50431459341/job/155606005141) | Only `__init__.py` changed in the control copy. Using archived code restored both runs. | 4 | 2 |
+| [Python](https://github.com/PeNgzzzzz/AlphaForge/actions/runs/50431459341/job/155606005199) | 3.14.10 to 3.13.18 | 0 | 4 |
+| [Platform](https://github.com/PeNgzzzzz/AlphaForge/actions/runs/50431459341/job/155606005148) | Linux x86-64 to macOS 15 arm64 on the same Python patch | 0 | 4 |
+| [NumPy](https://github.com/PeNgzzzzz/AlphaForge/actions/runs/50431459341/job/155606005173) | 2.4.4 to 2.4.3 in the runtime and dependency lock | 0 | 4 |
+| [six](https://github.com/PeNgzzzzz/AlphaForge/actions/runs/50431459341/job/155606005139) | 1.17.0 to 1.16.0 only in the lock | 0 | 4 |
+
+All six ZIPs matched their GitHub digests. All **22 reports** had
+`results_status=matched`. Eleven sweep replays checked one table each.
+Eleven walk-forward replays checked eight tables each. The **99 comparisons** found
+zero differing cells at `rtol=1e-9` and `atol=1e-12`. Recomputing the
+daily totals from 24 position rows and five trades reconciled six net
+returns and a **+1.5288%** cumulative return on the synthetic fixture.
+
+After this snapshot, [12 regression cases for the audit](tests/test_audit_ci_run.py)
+and [two tolerance checks](tests/test_ci_experiment_replay.py)
+raised the local suite to **2,006 tests**, all passing. See the [PR checks](https://github.com/PeNgzzzzz/AlphaForge/pull/126/checks)
+and [offline audit procedure](README.md#audit-a-completed-pr-run).
+
+**Historical validation ran separately.** On macOS arm64 with Python
+3.14.4, pandas 3.0.2 and NumPy 2.4.4, fresh local runs of the
+[four archived studies](#numpy-255-compatibility) reproduced **83 CSVs
+with 4,674,354 rows**, four text reports and four figures byte for byte.
+The original prices, 13 study locks and research code were unchanged.
+This comparison covers those files in the same environment. The hosted
+replays use synthetic inputs and compare keyed values within tolerance.
+
+#### Earlier PR verification
+
 [CI #252](https://github.com/PeNgzzzzz/AlphaForge/actions/runs/49469206401)
 ran on 2026-12-15 for [PR #124](https://github.com/PeNgzzzzz/AlphaForge/pull/124)
 with branch head [`bda70c8`](https://github.com/PeNgzzzzz/AlphaForge/commit/bda70c85adc307c1232d360babf9280ecce76cc4).
@@ -611,7 +680,7 @@ The floating and pinned 3.1.2 jobs resolved to the same pandas version
 on Python 3.13. Only the pinned job guarantees coverage of 3.1.2 when
 newer releases become available.
 
-#### Replay across runners
+##### Replay across runners
 
 The [producer](https://github.com/PeNgzzzzz/AlphaForge/actions/runs/49469206401/job/152285040592)
 used Ubuntu 24.04 x86-64, CPython 3.14.10 and the 13 reference pins.

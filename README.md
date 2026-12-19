@@ -7,7 +7,7 @@ AlphaForge is a Python workbench for daily equity research. Build cross-sectiona
 signals, carry one portfolio across walk-forward windows and verify its trades
 by replaying the experiment.
 
-[Install](#installation) · [Timing assumptions](#timing-and-evaluation-conventions) · [Results](RESULTS.md) · [Performance benchmark](RESULTS.md#walk-forward-training-replay-benchmark) · [Tests](#testing)
+[Install](#installation) · [Research findings](#research-findings) · [Timing assumptions](#timing-and-evaluation-conventions) · [Results](RESULTS.md) · [Benchmark](RESULTS.md#walk-forward-training-replay-benchmark) · [CI verification](RESULTS.md#github-actions-verification)
 
 ## Quick Start
 
@@ -44,58 +44,28 @@ execution and accounting work.
 
 ![Strategy and SPY net asset values, excess return, relative drawdown, turnover and trading costs across ten test windows](artifacts/showcase_walk_forward_spy.png)
 
-**Did rolling selection beat simpler portfolios?** Over 1,002 separate
-test dates in 2021–2024, it returned **+22.81%** after costs. Equal weights
-on the same historical universe returned **+46.50%** and fixed 20-day
-momentum returned **+40.33%**. See the [four-year results and drawdowns](RESULTS.md#four-year-validation)
-and [reproduction steps](#run-the-frozen-four-year-study). The
-[return gap analysis](RESULTS.md#four-year-return-gap-attribution) shows
-how the monthly turnover budget reversed the ranking of rolling and fixed momentum.
-The [selection study](RESULTS.md#selection-and-concentration-risk) compares
-each rule with random stocks at six preselected portfolio sizes.
-The [signal diagnostics](RESULTS.md#momentum-signal-diagnostics) measure
-ranking skill before portfolio construction. For five-session returns
-starting at the next close, mean Rank IC was **−0.0046** for fixed
-20-day momentum and **−0.0077** for rolling selection. Neither rule
-produced steadily rising quintile returns.
-In the [statistical follow-up](RESULTS.md#statistical-robustness-of-momentum),
-all four primary five-day intervals included zero. Only one annual
-comparison survived the main Holm correction. Its conclusion changed
-with the block length.
+## Research findings
 
-**Did the negative relationship persist?** On the [2025 time holdout](RESULTS.md#momentum-on-the-2025-holdout),
-only rolling Rank IC stayed negative. All four five-day intervals still
-included zero. [Reproduce the validation](#validate-momentum-on-the-2025-holdout)
-with the historical roster and the original training and inference rules.
+**Rolling momentum trailed both baselines.** Across 1,002 out-of-sample
+trading days in 2021–2024, the strategy earned **+22.81%** after costs,
+versus **+46.50%** for equal weights on the same historical Dow members
+and **+40.33%** for fixed 20-day momentum. The later tests asked whether
+the ranking itself worked and whether training on smaller companies helped.
 
-**Does a broader stock universe change that conclusion?** In the
-[historical S&P 500 comparison](RESULTS.md#momentum-across-stock-universes),
-the five-day rolling spread averaged **+5.38 bp** in the Dow, **+4.87 bp**
-on 500 S&P securities using the Dow lookbacks and **−17.38 bp** after
-refitting on those securities. The paired interval for the refit effect
-included zero. [Replay the comparison](#compare-momentum-across-stock-universes)
-with random and size-matched 30-stock panels.
+| Question | Evidence | Reproduce |
+| --- | --- | --- |
+| Did execution timing matter? | In the [60-day example](RESULTS.md#fill-timing-and-reselection), delaying fills added 1.10 percentage points at fixed selections. Selecting again under delayed fills added 5.28 points. The order matters. | [2×2 comparison](#separate-fill-delay-from-reselection) |
+| What drove the four-year gap? | The [monthly turnover budget](RESULTS.md#four-year-return-gap-attribution) reversed rolling momentum’s 7.07-point lead over the fixed rule into a 17.53-point deficit. At 5, 10, 15 and 20 holdings, both rules trailed the [median random portfolio](RESULTS.md#selection-and-concentration-risk) of the same size. | [Baselines](#run-the-frozen-four-year-study) · [Attribution](#attribute-the-four-year-return-gap) · [Random portfolios](#test-selection-at-fixed-portfolio-sizes) |
+| Did stronger momentum predict better returns? | [Five-session Rank IC](RESULTS.md#momentum-signal-diagnostics) averaged −0.0046 for fixed and −0.0077 for rolling momentum. All four primary [block intervals](RESULTS.md#statistical-robustness-of-momentum) included zero, as did the four on the [2025 holdout](RESULTS.md#momentum-on-the-2025-holdout). | [Diagnostics](#diagnose-the-frozen-momentum-signals) · [Inference](#test-the-statistical-robustness-of-momentum) · [Holdout](#validate-momentum-on-the-2025-holdout) |
+| Did the training pool matter? | The [S&P 500 spread](RESULTS.md#momentum-across-stock-universes) moved from +4.87 bp with Dow lookbacks to −17.38 bp after refitting. [Settling exits](RESULTS.md#exit-settlement-and-local-retraining) allowed all three size panels to complete 32 local folds each. | [S&P 500](#compare-momentum-across-stock-universes) · [Size panels](#compare-momentum-across-market-caps) · [Exits](#settle-exits-and-separate-size-from-reselection) |
+| Did the size effect repeat? | Switching both panels from S&P 500 to SmallCap 600 lookbacks changed the industry-matched small-minus-large spread by +35.96 bp in 2025. The [earlier samples](RESULTS.md#size-and-reselection-in-two-earlier-years) gave +6.55 bp in 2018 and −4.16 bp in 2019. Both missed the full-coverage requirement. | [Earlier years](#repeat-the-size-interaction-on-earlier-years) · [Sources](#cross-check-historical-inputs) |
+| Could missing data reverse the finding? | After [three endpoint marks](RESULTS.md#closing-prices-and-independent-returns), the original-close estimate was +1.080 bp. [157 vacant seat-days and nine missing returns](RESULTS.md#vacant-seats-and-missing-returns-together) overlapped once in 344 decisions. The wider assumptions admit either sign. Every admissible 95% interval includes zero. | [Prices](#check-closing-prices-and-returns) · [Vacancies](#attribute-historical-seat-shortfalls) · [Joint check](#cross-vacant-seats-with-missing-returns) |
 
-**Does the training pool matter?** After [settling documented exits](#settle-exits-and-separate-size-from-reselection),
-each index has 32 local folds. The industry-matched five-day spread
-difference between small and large caps moved from **−37.74 bp** using
-the same S&P 500 lookbacks to **+13.41 bp** using local choices.
-The [paired analysis](RESULTS.md#exit-settlement-and-local-retraining)
-found no stable size gradient.
-
-**Was the 2025 interaction repeatable?** Switching both panels from
-the 500 to the 600 training path changed their five-day spread gap by
-**+35.96 bp** in 2025. In [two earlier years](RESULTS.md#size-and-reselection-in-two-earlier-years)
-the estimates were **+6.55 bp** and **−4.16 bp**. Both years fell short
-of full coverage. The observable-endpoint comparison gave **+1.19 bp**
-jointly, with a 95% interval of **−19.93 to +21.00 bp**.
-
-**Could the gaps explain that result?** After the three documented SPN
-endpoint marks, the original-close comparison is **+1.080 bp**. The
-[joint sensitivity check](RESULTS.md#vacant-seats-and-missing-returns-together)
-covers 157 vacant seat-days and the nine remaining missing returns.
-The two gaps overlap on one of 344 decisions. Even the widest return
-assumptions leave the joint interaction short of statistical support.
+The portfolio figures include costs. Signal spreads compare the strongest
+and weakest fifths before costs, from the next close through five sessions
+later. The [historical studies](RESULTS.md#four-year-validation) require
+separate market data. The [CI replay](#cross-environment-replay-in-ci)
+uses two small synthetic experiments that ship with the repository.
 
 ## Installation
 
@@ -2729,9 +2699,9 @@ Run the full suite from the project root with the same warning policy as CI.
 ```
 
 See the [recorded GitHub Actions results](RESULTS.md#github-actions-verification)
-for the Ubuntu matrix and Ubuntu-to-macOS replay, and the
-[CI workflow runs](https://github.com/PeNgzzzzz/AlphaForge/actions/workflows/ci.yml)
-for the latest test counts.
+for the Ubuntu matrix and Ubuntu-to-macOS replay. To check a new run,
+[download and audit its evidence](#audit-a-completed-pr-run) from
+[CI workflow runs](https://github.com/PeNgzzzzz/AlphaForge/actions/workflows/ci.yml).
 
 ### pandas compatibility in CI
 
@@ -2882,6 +2852,45 @@ the fresh environment active and the ZIPs in `incoming/`.
 python -I -B scripts/ci_experiment_replay.py replay \
   --case platform --bundles incoming --output artifacts/platform-check
 ```
+
+### Audit a completed PR run
+
+Use a checkout of the PR head, `jq` and an authenticated GitHub CLI with
+Actions read access. Set `run_id` to the number at the end of the run URL.
+The producer ZIP expires after one day and the five report ZIPs after
+seven. Save the raw files and API responses together before they expire.
+
+```bash
+(
+set -euo pipefail
+api=repos/PeNgzzzzz/AlphaForge/actions
+mkdir -p artifacts/github_actions
+out="$(mktemp -d "artifacts/github_actions/${run_id:?Set run_id to the Actions run ID}.XXXXXX")"
+echo "$out"
+gh api "$api/runs/$run_id" > "$out/run.json"
+gh api "$api/runs/$run_id/jobs?per_page=100" > "$out/jobs.json"
+gh api "$api/runs/$run_id/artifacts?per_page=100" > "$out/artifacts.json"
+attempt="$(jq -r .run_attempt "$out/run.json")"
+jq -r --arg suffix "-$attempt" '.artifacts[] | select(.name | endswith($suffix)) | .id' \
+  "$out/artifacts.json" | while read -r id; do
+    gh api "$api/artifacts/$id/zip" > "$out/$id.zip"
+done
+./.venv/bin/python scripts/audit_ci_run.py "$out" --run-id "$run_id" --head "$(git rev-parse HEAD)"
+)
+```
+
+The last command works offline with Python 3.10 or later. The
+[auditor](scripts/audit_ci_run.py) reads the archives without running saved
+code. It checks all 15 job names and outcomes and binds each ZIP to the run,
+PR head and GitHub SHA-256 digest. It requires one complete attempt.
+Use **Re-run all jobs** if a partial rerun has mixed results from different
+attempts.
+
+Expect four `verified` reports and 18 controlled `mismatch` reports. All
+22 must match the producer's inputs and results. The 99 table checks use
+`rtol=1e-9` and `atol=1e-12`. Read the individual Actions logs for test
+counts and installed versions. The [historical CSV checks](RESULTS.md#numpy-255-compatibility)
+use a separate local archive.
 
 ## Limitations
 
