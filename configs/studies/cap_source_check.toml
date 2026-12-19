@@ -1,0 +1,56 @@
+# Known before this check: the 2018, 2019 and 2025 results and the
+# initial availability review of other holdings, prints and NSCC marks.
+# Fixed before evaluating any perturbed signal, portfolio or test.
+[study]
+id = "cap_source_check_2018_2019_v1"
+parent = "cap_replication_2018_2019_v1"
+parent_lock_sha256 = "627613b333d58335608d3fd2631e70504064fb8a8682f1ad1422d4c984207406"
+parent_reference_sha256 = "27862670537ab13e8c151803c50a970ded4574735da8b4ae7cc36f771b5f2ba4"
+cases = ["original", "closes", "marks", "both"]
+
+# Inherit both windows, calendar, lag, seats, complete-history test, prices
+# rebased at 100, fees, portfolio, contracts and uninterrupted candidate
+# books. Keep all path keys, outcomes, families, 99,999 draws, 40-session
+# Holm, 20/60 sensitivities, two positive annual signs and three passes.
+# Cross-source diagnostics cannot upgrade the original coverage status.
+# Neither these cases nor the 2025 discovery are extra independent years.
+
+[membership]
+# Audit common-stock holdings of other fund sponsors at both openings
+# and at repeated dated snapshots of all three indices. Compare effective
+# rosters at the last session of each report period, before the lag.
+# Fund holdings can differ from index membership. Never project a later
+# filing back, extend a discrepancy across dates or backdate a replacement.
+# Reconcile identity, timing, trades and affected securities explicitly.
+# Require dated, pre-effective evidence for any proposed historical change.
+# Keep disputed rows visible and the parent's historical inputs immutable.
+
+[closes]
+vintage = "oovl8acu4pconq16mv7iflpoke2t3d27"
+relative_tolerance = 0.01
+absolute_usd = 0.01
+# Isolate the traded price component. Compare exact tickers in the historical
+# panel with unadjusted DoltHub closes. Require positive price and volume,
+# matching same-day and preceding session dollars within the greater of a
+# cent or 1%. No future anchors. Keep the original in all other cases,
+# including first observations. Count every exclusion. Do not create or
+# delete any trading row. Preserve the parent's total-return adjustment
+# factor by scaling each unrounded level by new_close / old_close. Round
+# to six decimals only at the original boundary. Revalue both legs, replay
+# every candidate and rerun all industry and inference comparisons.
+
+[marks]
+# For a verified same-security OTC transition only, use the NSCC previous
+# close field on the next settlement day as a retrospective label stress.
+# Require unchanged CUSIP across the transition, an overlapping old close,
+# positive FINRA ORF volume on the endpoint, documented symbol lineage
+# and the same share basis. No split, distribution or identity change.
+# Apply only after training, coverage, scoring and seating. Keep true halts,
+# zero-volume legs, midpoints and unsupported returns missing. Never use a
+# later trade, last price or zero payoff. Preserve the original matched-
+# rank coefficients to quantify the impact of cent rounding separately.
+half_cent = 0.005
+
+# 'both' changes exactly these two inputs together. Report incremental
+# changes, joint difference, nonadditivity and all coverage limits.
+# Every inspection is a sensitivity on the same historical sample.

@@ -6,6 +6,7 @@ import numpy as np
 import pandas as pd
 
 from alphaforge.data import DataValidationError, validate_shares_outstanding
+from alphaforge.data.adjusted_prices import as_traded_columns
 
 
 def attach_shares_outstanding_asof(
@@ -68,7 +69,9 @@ def attach_shares_outstanding_asof(
         joined_shares[valid_positions] = share_values[positions[valid_positions]]
         attached.loc[row_index, "shares_outstanding"] = joined_shares
 
-    attached["market_cap"] = attached["close"] * attached["shares_outstanding"]
+    # Effective shares are in that session's units, before any later splits.
+    close_column, _ = as_traded_columns(attached)
+    attached["market_cap"] = attached[close_column] * attached["shares_outstanding"]
     return attached
 
 

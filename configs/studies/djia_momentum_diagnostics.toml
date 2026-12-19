@@ -1,0 +1,42 @@
+# Diagnostic extension only. Fixed before computing these ICs or bucket returns.
+# The earlier portfolio results are known. No fitting to outcomes, trading rule
+# changes, new parameter choice or replacement of the parent study.
+[study]
+id = "djia_momentum_diagnostics_v1"
+parent = "djia_2021_2024_v1"
+# Show every original fixed lookback (5, 10, 20) and the original rolling winner.
+# Primary comparison: fixed 20 and rolling, five sessions after next_close.
+horizons = [1, 3, 5, 10, 20]
+primary_horizon = 5
+quantiles = 5
+max_age = 20
+hac_lags = 20
+
+[market]
+# Use only SPY returns from the 20 trading days through t-1. Up means strictly
+# positive compounded return. High means annualized sample SD at least 20%.
+window = 20
+high_volatility = 0.20
+
+# Start from the 1,002 decision closes t associated with the completed test
+# folds. Hold the lagged pool and the scores at t fixed for each label. Let
+# OOS outcomes cross fold boundaries but never pass the last test close.
+# Return(d,h) = close[t+d+h] / close[t+d] - 1, in portfolio trading sessions.
+# d=0 is an immediate diagnostic. d=1 starts at the original next_close.
+# Primary comparisons use the same 982 origins with t+21 available. Report
+# all available dates separately and check scheduled weekly origins as well.
+# Year groups use the first test session after t. Use the same origin states
+# for market strata, including four trend-by-volatility cells. No state filter.
+#
+# Daily Rank IC = Spearman with average ranks. Leave constant series undefined.
+# Sort signal descending then ticker ascending, equal-size groups from Q5
+# (strongest) to Q1. Each day weights names equally within groups, then days
+# equally. Exclude flat scores from group diagnostics. Report adjacent rises,
+# strict increasing frequency and Q5-Q1. No portfolio costs or compounded P&L.
+#
+# For ages d=0..20, compare the original scores with the one-day return
+# from t+d to t+d+1. Also report rank persistence vs t+d over common eligible
+# names with the origin lookback held fixed. Future ranks never select stocks.
+# For means of daily Rank IC and Q5-Q1, report Bartlett HAC standard errors
+# with 20 session lags. Keep the original date spacing in filtered samples.
+# Descriptive comparisons only. Do not optimize the holding period or regime.

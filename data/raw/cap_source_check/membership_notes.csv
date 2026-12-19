@@ -1,0 +1,15 @@
+symbol,category,note,corroboration
+ACA,other_position,Fund holds one share,
+BRK-A,other_class,The index proxy uses BRK-B,
+CNDT,other_position,Fund holds four shares at less than one thousand reported dollars,
+EXAS,other_position,Fund holds one share,
+FANG,other_position,Position in the buyer of Energen,
+GNBC,before_base,Green Bancorp removal effective January 2 before the 2019 base,https://press.spglobal.com/2018-12-21-Medpace-Holdings-Set-to-Join-S-P-SmallCap-600
+GRB-CVR,contingent_right,Gerber contingent value right,
+IBKR,other_position,Also held by the same manager in the 400 fund,
+LEN-B,other_class,The index proxy uses Class A,
+NWS,other_fund,QS S&P 500 report row 89 holds 933 Class B shares. Row 88 separately holds Class A,https://www.sec.gov/Archives/edgar/data/880366/000119312518054362/d515288dnq.htm
+SCG,before_base,SCANA removal effective January 2 before the 2019 base,https://press.spglobal.com/2018-12-27-First-Republic-Bank-Set-to-Join-S-P-500
+SHLM-CVR,contingent_right,A Schulman contingent value right. Distinct from pre-merger common stock,
+SPB,other_position,Jefferies SPB distribution record date. Exact quantity not independently reconciled,https://www.sec.gov/Archives/edgar/data/96223/000119312519259224/d809899dex99.htm
+WH,other_position,216 shares in the 500 fund. Also in the 400 fund by the December opening,

@@ -1,0 +1,90 @@
+# Paired generalization on the already studied 2025 sessions. Set before
+# computing new signal responses, after checking data availability, corporate
+# actions, opening classifications and approximate common support.
+[study]
+id = "cap_momentum_2025_v1"
+parent = "sp500_momentum_2025_v1"
+classifications = "../../data/raw/sp1500_classification_20241231.csv"
+exits = "../../data/raw/sp1000_exits_2025.csv"
+claims = "../../artifacts/cap_inputs/claim_levels.csv"
+input_audit = "../../artifacts/cap_inputs/price_audit.csv"
+
+# Inherit the parent's membership lag, quote history test, five equal
+# groups, symbol-hash seat selection, trading rules, folds, horizons,
+# three lookbacks, four primary endpoints and inference within each pool.
+# The 500 replay must exactly match its own frozen reference.
+[sp400]
+index = "SP400"
+opening_members = 401
+symbols = 426
+seats = 400
+priority_prefix = "sp400-v1:"
+memberships = "../../data/raw/sp400_memberships_2025.csv"
+data = "../../artifacts/cap_inputs/sp400_daily.csv"
+
+[sp600]
+index = "SP600"
+opening_members = 602
+symbols = 654
+seats = 600
+priority_prefix = "sp600-v1:"
+memberships = "../../data/raw/sp600_memberships_2025.csv"
+data = "../../artifacts/cap_inputs/sp600_daily.csv"
+# IBTX was removed on the first input day. Audit it in the opening
+# snapshot but do not create a quote or a tradable slot for it.
+opening_only = ["IBTX"]
+
+[prices]
+vintage = "oovl8acu4pconq16mv7iflpoke2t3d27"
+supplement = "27903a4981c9b3d7d339b186f0a5e051a14ad4b1"
+# Use US dollar bars at the time, splits and ex-date cash distributions.
+# Only documented same-session alternate quotes on the same share basis.
+# No imputation. Use the parent's return index convention, first real bar
+# at 100, six decimals. Preserve original t cohorts and keep acquired
+# stock proceeds and post-listing marks strictly in the label layer.
+# Choose cash where possible. Zero interest, no contingent payouts.
+
+[controls]
+draws = 2048
+as_of = "2024-12-31"
+facts_vintage = "e4088db1b10363c29719508935991a851587d17c"
+minimum_fact_date = "2024-07-01"
+rated = 1361
+family_size = 36
+
+# At t, use only the three disjoint parent-style core masks. Carry the
+# frozen S&P 500 lookback path to every comparison, alongside fixed 20.
+# Keep the three local refits separate. Use the original 172 common
+# next-close origins, lead 1, horizon 5. Never use the classifications
+# in the primary training, eligibility, raw results or choice of rule.
+#
+# Size = Dec 31 position value / fund shares times latest disclosed
+# shares outstanding, on a common split basis. Exclude missing, ambiguous
+# and explicitly flagged facts from controls only. Assign ascending
+# tertiles once by floor(3 * zero_based_rank / rated), ties by symbol,
+# including all rated opening securities. Use filed industry headings.
+#
+# For each industry, take the largest even count supported in EVERY
+# index AND every pooled cap tertile that day. Sample without replacement
+# at these quotas using the parent's per-symbol PCG64 priority paths.
+# Reuse the same keys across dates, controls and rules. Also show each
+# index with all scored names, rated names, then the same total count
+# without industry quotas. Split each matched index-industry draw at
+# its size median, keeping both halves. Rerank in each assembled panel.
+# Use floor(n/5) names at each extreme, ticker order for score ties.
+#
+# Compute the mean of 2,048 responses per date before paired inference.
+# For each of the four original endpoints compare smaller minus larger
+# (M-L, S-M, S-L) for industry-matched indices and pooled size tertiles,
+# plus lower minus upper half in each index. One new 4 x 9 family. Use
+# the parent centered two-sided circular bootstrap, same starts, lengths,
+# p-value correction and alpha. Primary = 40 sessions with Holm. No
+# cross-index slot permutation. The per-index 544-test families remain
+# separate from these paired tests and cannot establish a size difference.
+#
+# A stable size gradient on an endpoint requires a common strict sign
+# for all nine full-period differences, the same sign on both S-L
+# contrasts in BOTH chronological halves, and Holm support for both
+# full-period S-L contrasts. Require all four endpoints in the same
+# direction for an overall claim. Report all contrasts even if this fails.
+# The halves are descriptive checks, not independent holdouts.

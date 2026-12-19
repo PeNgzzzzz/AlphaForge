@@ -1,0 +1,26 @@
+date,ticker,close,issuer,source
+2018-03-08,BIVV,104.98,Bioverativ,https://chartexchange.com/symbol/nasdaq-bivv/historical/
+2018-03-26,AFAM,56.45,Almost Family,https://chartexchange.com/symbol/nasdaq-afam/historical/
+2018-08-20,SHLM,44.00,A. Schulman,https://chartexchange.com/symbol/nasdaq-shlm/historical/
+2018-10-17,PERY,27.45,Perry Ellis International,https://chartexchange.com/symbol/nasdaq-pery/historical/
+2018-10-18,PERY,27.46,Perry Ellis International,https://chartexchange.com/symbol/nasdaq-pery/historical/
+2018-10-19,PERY,27.50,Perry Ellis International,https://chartexchange.com/symbol/nasdaq-pery/historical/
+2018-11-15,LPNT,64.99,LifePoint Health,https://chartexchange.com/symbol/nasdaq-lpnt/historical/
+2019-05-20,NAVG,69.99,Navigators Group,https://chartexchange.com/symbol/nasdaq-navg/historical/
+2019-05-21,NAVG,70.00,Navigators Group,https://chartexchange.com/symbol/nasdaq-navg/historical/
+2019-06-26,LION,30.56,Fidelity Southern,https://www.investing.com/equities/fidelity-southern-historical-data
+2019-06-27,LION,31.15,Fidelity Southern,https://www.investing.com/equities/fidelity-southern-historical-data
+2019-06-28,LION,30.97,Fidelity Southern,https://www.investing.com/equities/fidelity-southern-historical-data
+2019-07-01,LABL,50.01,Multi-Color,https://chartexchange.com/symbol/nasdaq-labl/historical/
+2019-07-22,EFII,36.97,Electronics For Imaging,https://chartexchange.com/symbol/nasdaq-efii/historical/
+2019-07-30,CTRL,23.88,Control4,https://chartexchange.com/symbol/nasdaq-ctrl/historical/
+2019-09-17,FNSR,23.02,Finisar,https://chartexchange.com/symbol/nasdaq-fnsr/historical/
+2019-09-18,FNSR,23.01,Finisar,https://chartexchange.com/symbol/nasdaq-fnsr/historical/
+2019-09-19,FNSR,23.07,Finisar,https://chartexchange.com/symbol/nasdaq-fnsr/historical/
+2019-09-20,FNSR,24.30,Finisar,https://chartexchange.com/symbol/nasdaq-fnsr/historical/
+2019-10-04,TYPE,19.84,Monotype Imaging,https://chartexchange.com/symbol/nasdaq-type/historical/
+2019-10-08,TYPE,19.84,Monotype Imaging,https://chartexchange.com/symbol/nasdaq-type/historical/
+2019-10-09,TYPE,19.83,Monotype Imaging,https://chartexchange.com/symbol/nasdaq-type/historical/
+2019-10-10,TYPE,19.84,Monotype Imaging,https://chartexchange.com/symbol/nasdaq-type/historical/
+2019-10-25,LTXB,44.86,LegacyTexas Financial,https://chartexchange.com/symbol/nasdaq-ltxb/historical/
+2019-10-31,LTXB,42.54,LegacyTexas Financial,https://chartexchange.com/symbol/nasdaq-ltxb/historical/

@@ -20,6 +20,7 @@ from alphaforge.data import (
     validate_symbol_metadata,
     validate_trading_calendar,
 )
+from alphaforge.data.adjusted_prices import as_traded_columns, return_close_column
 from alphaforge.features.classifications_join import attach_classifications_asof
 from alphaforge.features.borrow_join import attach_borrow_availability_asof
 from alphaforge.features.fundamentals_join import attach_fundamentals_asof
@@ -125,8 +126,10 @@ def build_research_dataset(
     - feature columns use information available through that close
     - ``forward_return_{h}d`` labels start after that close and end ``h`` bars later
     - date-only fundamentals releases become usable on the next market session
+    - returns and labels use the configured price series. Volume averages,
+      universe thresholds, market caps and valuation levels use as-traded units
     - optional valuation metrics use those same next-session-safe fundamentals
-      divided by same-day close
+      divided by the same day's as-traded close
     - optional quality ratio metrics use those same next-session-safe
       fundamentals for both numerator and denominator
     - optional growth metrics use adjacent ``period_end_date`` observations and
@@ -400,11 +403,13 @@ def build_research_dataset(
             dataset,
             symbol_metadata,
         )
-    close_by_symbol = dataset.groupby("symbol", sort=False)["close"]
-    volume_by_symbol = dataset.groupby("symbol", sort=False)["volume"]
+    _, volume_column = as_traded_columns(dataset)
+    close_column = return_close_column(dataset)
+    close_by_symbol = dataset.groupby("symbol", sort=False)[close_column]
+    volume_by_symbol = dataset.groupby("symbol", sort=False)[volume_column]
 
     previous_close = close_by_symbol.shift(1)
-    daily_return = dataset["close"].div(previous_close).sub(1.0)
+    daily_return = dataset[close_column].div(previous_close).sub(1.0)
 
     dataset["daily_return"] = daily_return
     dataset["log_return"] = pd.Series(np.log1p(daily_return), index=dataset.index)
@@ -430,9 +435,7 @@ def build_research_dataset(
     # Forward returns are the label side of the research dataset.
     for horizon in normalized_horizons:
         future_close = close_by_symbol.shift(-horizon)
-        dataset[f"forward_return_{horizon}d"] = future_close.div(dataset["close"]).sub(
-            1.0
-        )
+        dataset[f"forward_return_{horizon}d"] = future_close.div(dataset[close_column]).sub(1.0)
 
     if average_true_range_window is not None:
         dataset = attach_average_true_range(
@@ -869,7 +872,8 @@ def _apply_universe_filters(
     filtered["universe_lagged_listing_history_days"] = filtered.groupby(
         "symbol", sort=False
     )["listing_history_days"].shift(universe_lag)
-    filtered["universe_lagged_close"] = symbol_groups["close"].shift(universe_lag)
+    close_column, volume_column = as_traded_columns(filtered)
+    filtered["universe_lagged_close"] = symbol_groups[close_column].shift(universe_lag)
 
     exclusion_reasons = _append_exclusion_reason(
         exclusion_reasons,
@@ -902,7 +906,7 @@ def _apply_universe_filters(
     if minimum_average_volume is not None:
         filtered, average_volume_column = _ensure_rolling_mean_column(
             filtered,
-            source_column="volume",
+            source_column=volume_column,
             window=universe_average_volume_window,
             column_prefix="rolling_average_volume",
         )
@@ -936,7 +940,7 @@ def _apply_universe_filters(
         )
 
     if minimum_average_dollar_volume is not None:
-        filtered["daily_dollar_volume"] = filtered["close"] * filtered["volume"]
+        filtered["daily_dollar_volume"] = filtered[close_column] * filtered[volume_column]
         filtered, rolling_adv_column = _ensure_rolling_mean_column(
             filtered,
             source_column="daily_dollar_volume",

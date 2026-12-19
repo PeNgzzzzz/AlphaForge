@@ -1,0 +1,67 @@
+# Retrospective sensitivity after both single-gap analyses. Their effects,
+# the price controls and the one overlapping date were known. Fix the
+# joint comparison before recomputing any combined ranks or statistics.
+[study]
+id = "cap_joint_gaps_2018_2019_v1"
+parent = "cap_vacancies_2018_2019_v1"
+cases = ["marks", "both", "hbi", "mat", "pair", "stale_pair", "nominal", "total", "cta", "actions"]
+# Inherit the 172 dates per year, equal year weights, 32 decisions per
+# pool-year, costs, contracts, SPN marks and actual lookback winners per
+# price case. No 2025 data or new trade. Preserve the two support gates.
+# At d compare the small minus large change in matched Q5 minus Q1
+# spreads when replacing the 500 lookback with the 600 lookback. Returns
+# span d+1 to d+6. Only evaluation support varies.
+
+[coverage]
+vacant_seat_days = 157
+vacancy_dates = 105
+vacancy_options = 404
+missing = 9
+missing_by_symbol = { GNCMA = 6, AMAG = 2, DF = 1 }
+overlap = "2019-10-28"
+overlap_missing = "AMAG"
+overlap_blocked = ["PNTG", "RTEC"]
+# Nine different decisions. No blocked symbol-date is also a missing
+# outcome. PNTG has no opening stratum. RTEC is the only possible
+# unknown rank in a focal panel on the shared date.
+
+[comparison]
+cells = ["observed", "vacancies", "endpoints", "combined"]
+scenarios = ["priority", "fill", "all", "any"]
+values = ["claim", "free"]
+# Observed uses the original conditional match. Vacancies replays the
+# parent's roster uncertainty. Endpoints restores ALL seated members
+# with unobserved outcomes to the matching pool at their observed
+# scores. Combined applies the same admissions and seat caps before
+# restoring any still-seated members. Keep the original six-way even
+# industry quotas, opening size bands, ticker ties and 2,048 priorities.
+# Reuse checked single-gap cells on disjoint dates. Rebuild all four
+# cells on the shared date for each subset and price history.
+#
+# Every missing incumbent return varies in the inherited [-1,1] box.
+# For blocked additions only, claim uses the existing observable
+# contract or security endpoints, free uses the same return box.
+# Each symbol-date gets one value across paths, draws and cells.
+# Use corners for extrema, without inserting any mark into history.
+# Different decisions may vary independently. A real gain can exceed
+# the cap. Allow latent scores to vary by draw in the outer bounds.
+# Identical lookbacks must cancel. Include the priority bottom-to-top
+# examples with all free returns at the respective common extremes.
+#
+# Measure nonadditivity as combined - vacancies - endpoints + observed
+# on paired draws with the SAME candidate subset, payoffs and score
+# ordering in both vacancy cells. Only the overlapping day can contribute.
+# Also sweep one common ordering per path across all draws on that date.
+# Contrast this with the error in adding marginal endpoint changes.
+# Never substitute an endpoint difference for the paired interaction.
+
+[inference]
+# Preserve the 99,999 centered paired circular draws per block, original
+# annual streams and separate year streams for the equal-year joint test.
+# Bound percentile endpoints and raw two-sided p-values by the parent
+# method. Primary 40 sessions, 20 and 60 sensitivity, alpha 5%, 54-test
+# Holm family. An excluded raw rejection also excludes a Holm rejection.
+# No new hypothesis, refit, exclusion, imputation or successful support
+# claim is allowed from this exercise.
+blocks = [20, 40, 60]
+primary = 40

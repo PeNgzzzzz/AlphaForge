@@ -1,0 +1,20 @@
+{
+  "study_id": "cap_settlement_2025_v1",
+  "protocol_sha256": "1714c3b7a93d1d2ef2f95288f1a82f0beae811a2e1ac6f012a2a8a7f4e56da42",
+  "parent_lock_sha256": "8626c782b8b534ec82cad837701c425739659eb9d5682856e31efebb39296278",
+  "parent_reference_sha256": "c794d1a8e25b4dbfd4d24f2ed1ac8105a4c6e04144c42bb10525132aab72513f",
+  "complete_prefix": {
+    "sp400": 13,
+    "sp600": 17
+  },
+  "parent_checks_sha256": {
+    "panel_daily": "3d91f9f6bb0045db145aa78736f95a0749f07cdafd49de01c5475aa84b7c8b82",
+    "control_draws": "2ea3339cb3b5b02953f169e9779f19b20abd3873861a475be843ddba3f5c6772",
+    "industry_counts": "b05fc8cb49809f79721236d4ed17f1edcea5e222264589bd8ef4a5b022245620",
+    "contrasts": "e279cdcfc4e6757cbebd6ad0ccef9b321e0d3c5cb3d262c42cdb7b857782b0bc",
+    "stability": "247c4bdd2203f4b7dc64f0e1bcf207210e6bea47d309ae1cfc8990dc2e69ddf2",
+    "paired_blocks": "2dbc1f385bf6fee8d313930c35a333df229829ebf9e3bc5704be0ac7d96060c0",
+    "classifications": "e3e218c8686238959bed96fa944f4c97afcb004894dc84a2711ea35d6cdbdd20",
+    "labels": "9f6d2ca9d3ef51851a641d56054608a231513b389035e8e0906d286ee6944ea1"
+  }
+}

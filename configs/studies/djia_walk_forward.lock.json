@@ -1,0 +1,11 @@
+{
+  "study_id": "djia_2021_2024_v1",
+  "source_url": "https://github.com/Johnbrick123/sp500-data/releases/download/data/prices.parquet",
+  "source_snapshot_sha256": "82160bf6f38701b5a8c5cec883c87eb6156dfa79b79ba5b0ca457524619485aa",
+  "config_sha256": "5d769e7b71a367c68073c0bae8b056208b852dc8063d025c968a03125a0a6325",
+  "inputs_sha256": {
+    "memberships": "48744d748d1000b1be68051d11ffb515ef40e82a4c35777c7cb6993404ef4d45",
+    "data": "64d2814aed5ecc934e103de89e0550c27c8fce22e4bc256a6a08bd87bf8f82f6",
+    "benchmark": "e2fd58f7d29d35c833bf9c6e19021468ae3fbf07e00e82223f75b0a849b53ac4"
+  }
+}

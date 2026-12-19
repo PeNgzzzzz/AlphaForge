@@ -47,6 +47,7 @@ class WalkForwardReport:
     cost_sensitivity: pd.DataFrame | None = None
     stability: ParameterStability | None = None
     positions: pd.DataFrame | None = None
+    cross_fold_trades: pd.DataFrame | None = None
 
 
 def load_walk_forward_report(
@@ -249,10 +250,12 @@ def build_walk_forward_report(
         if not matches:
             raise WorkflowError(f"Walk-forward metadata and oos_daily.csv disagree on {key}.")
     attribution = None
+    cross_fold_trades = None
     if positions is not None or trades is not None:
         if positions is None or trades is None:
             raise WorkflowError("Symbol attribution requires both positions and trades.")
         attribution = compute_oos_attribution(daily, positions, trades)
+        cross_fold_trades = _cross_fold_trades(daily, folds, positions, trades)
     if cost_shocks is None:
         cost_shocks = saved_cost_shocks(metadata, daily)
     sensitivity = None
@@ -279,7 +282,57 @@ def build_walk_forward_report(
     return WalkForwardReport(
         daily, folds, summary,
         attribution=attribution, cost_sensitivity=sensitivity, stability=stability, positions=positions,
+        cross_fold_trades=cross_fold_trades,
     )
+
+
+def _cross_fold_trades(
+    daily: pd.DataFrame, folds: pd.DataFrame, positions: pd.DataFrame, trades: pd.DataFrame,
+) -> pd.DataFrame | None:
+    """Keep all trades for a symbol and decision if any reach a later test fold."""
+    origin = ["decision_date", "decision_fold_index"]
+    if trades.empty or not set(origin).intersection(trades):
+        # Older ledgers can support attribution without recording trade origins.
+        return None
+    require_columns(trades.columns, origin, source="oos_trades.csv", error_factory=WorkflowError)
+    require_columns(
+        positions.columns, ["is_rebalance_date", "delayed_target_date"],
+        source="oos_positions.csv", error_factory=WorkflowError,
+    )
+    rows = trades[["symbol", "date", "fold_index", "trade_weight", "trading_cost", *origin]].copy()
+    for key in ("date", "decision_date"):
+        rows[key] = pd.to_datetime(rows[key], format="%Y-%m-%d", errors="coerce")
+    for key in ("fold_index", "decision_fold_index"):
+        rows[key] = pd.to_numeric(rows[key], errors="coerce")
+    if not rows["decision_date"].lt(rows["date"]).all():
+        raise WorkflowError("oos_trades.csv decision_date must precede the return date.")
+
+    # The close before each test return belongs to that return's decision
+    # window, including the last close of the preceding test fold.
+    closes = daily["date"].shift(1, fill_value=pd.Timestamp(folds.iloc[0]["train_end"]))
+    expected = rows["decision_date"].map(daily["fold_index"].set_axis(closes))
+    if not rows["decision_fold_index"].eq(expected).fillna(False).all():
+        raise WorkflowError("oos_trades.csv decision_fold_index disagrees with the decision calendar.")
+
+    # A pending plan keeps the last scheduled target even when the current
+    # delayed target changes. Check the source by date and symbol, never row order.
+    schedule = positions[["date", "symbol", "is_rebalance_date", "delayed_target_date"]].copy()
+    schedule["date"] = pd.to_datetime(schedule["date"], format="%Y-%m-%d")
+    schedule = schedule.sort_values("date").set_index(["date", "symbol"])
+    scheduled = schedule["is_rebalance_date"]
+    if not pd.api.types.is_bool_dtype(scheduled) or scheduled.isna().any():
+        raise WorkflowError("oos_positions.csv requires boolean is_rebalance_date values.")
+    targets = pd.to_datetime(schedule["delayed_target_date"], format="%Y-%m-%d", errors="coerce")
+    sources = targets.where(scheduled).groupby(level="symbol", sort=False).ffill()
+    actual = rows.set_index(["date", "symbol"])["decision_date"]
+    if not actual.eq(sources.reindex(actual.index)).all():
+        raise WorkflowError("oos_trades.csv decision_date disagrees with the scheduled target.")
+
+    crossed = rows["fold_index"].ne(rows["decision_fold_index"])
+    if not crossed.any():
+        return None
+    keep = crossed.groupby([rows["symbol"], rows["decision_date"]]).transform("any")
+    return rows.loc[keep].sort_values(["decision_date", "symbol", "date"])
 
 
 def saved_cost_shocks(metadata: dict[str, Any], daily: pd.DataFrame) -> CostShocks | None:

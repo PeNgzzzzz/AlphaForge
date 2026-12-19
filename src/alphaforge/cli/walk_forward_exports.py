@@ -63,6 +63,7 @@ _POSITION_FIELDS = [
     "participation_limit_applied",
     "trade_limit_applied",
     "trade_clip_applied",
+    "cash_limit_applied",
     "turnover_limit_applied",
     "turnover_budget_applied",
 ]

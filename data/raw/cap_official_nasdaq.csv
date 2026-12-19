@@ -1,0 +1,4 @@
+symbol,date,field,close_last,volume,viewed_et,source
+MAT,2019-01-16,Close/Last,12.50,2943864,2026-12-17,https://www.nasdaq.com/market-activity/stocks/mat/historical?page=20&rows_per_page=100&timeline=y10
+MAT,2019-02-13,Close/Last,17.07,10549890,2026-12-17,https://www.nasdaq.com/market-activity/stocks/mat/historical?page=20&rows_per_page=100&timeline=y10
+MAT,2019-02-14,Close/Last,16.91,6967532,2026-12-17,https://www.nasdaq.com/market-activity/stocks/mat/historical?page=20&rows_per_page=100&timeline=y10

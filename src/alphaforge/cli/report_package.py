@@ -192,6 +192,9 @@ def _write_html_bundle(
             walk_forward.cost_sensitivity if walk_forward is not None else None
         ),
         walk_forward_stability=walk_forward.stability if walk_forward is not None else None,
+        walk_forward_cross_fold_trades=(
+            walk_forward.cross_fold_trades if walk_forward is not None else None
+        ),
     )
     artifact_paths["chart_dir"] = chart_bundle["chart_dir"]
     artifact_paths["chart_manifest_path"] = chart_bundle["manifest_path"]

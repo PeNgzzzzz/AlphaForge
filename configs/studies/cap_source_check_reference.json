@@ -1,0 +1,33 @@
+{
+  "study_id": "cap_source_check_2018_2019_v1",
+  "lock_sha256": "e8c00369086022f91565a14744a7e0854483c40b2e97ef5f39d434769d575591",
+  "tables_sha256": {
+    "memberships": "210d2934729e7adf89079bfa0764254c03ffeb6ada755a3af2eca3ae5b49d55a",
+    "membership_differences": "838b710f2f428e1fb9556f2542cd38a6ce40922191915e87d297728f6a4a4f2a",
+    "change_checks": "3dfda49b8d338020b6900ea760b8ae91e5468a0f0b0cfb625ec1ec7aaa2185a7",
+    "later_checks": "1b9ea7b2b6b374b02a89f47c72e520ffe38d4ed1931185a552fc8bf4783a3b86",
+    "seat_exposure": "bde6c33a2460d1e76d043bd7ad4697706fae7a2693a662e487ea580ec03ccf17",
+    "exit_exposure": "7c5dfdfdbe8ca8a9e26077f91b4a3a2cbe9e60e5ad4a8685a0ad1eba799d5b3c",
+    "price_counts": "f00ffd367c7d30ae40c30bcd432410733f0840affe6ab36a3a23b0edb7cd3242",
+    "prior_copies": "071459ded3749ae225edebf322de918c491bf9ef704362cffdb377635d845de8",
+    "price_changes": "c6501661fde5079677892fa1a830fb8e9f4291a5e2f6f22f4abc890fe3b0d2bf",
+    "price_exclusions": "9f8720e87e8d80aa3825d311c923303677e37c87e5e0bcd8f04fdb036dce698e",
+    "events": "fc9b8dd4dba250272a33c574cad8981ac011de1c872fcc5cda5172c9d376c8ca",
+    "event_legs": "d50b6372e7e2df63945cdfc9d64fdc0033729cb72802197b1912f3035a5b7f78",
+    "gap_evidence": "ab9dd16c26e4331faa194b6ae998eb94824a03deb5ad3d57ccf5de83625f9330",
+    "fixed_ranks": "12d6e18e7e872676e9ed022cd8d4b632915e533ab0932404b17907263987a280",
+    "restored_endpoints": "08985e772ecad1a53c17a3f1a103d1a6570a5e16066cf55672548684ff521e49",
+    "fund_marks": "722a1503befa556543d7a41b89ccae7e48a8b840169a7ba8bb004752277ec9fb",
+    "paired_blocks": "f3e0acaaf88a93c372369168363c7838c52306a175ecc0d50531faebae6b2233",
+    "parent_paired_blocks": "0e95c4033a467c610e52d8db153546df7f6a4dc48675d4753a45a35e941c376f",
+    "replication": "b45b7d1bf33f01135241efd78772675d2809f220826c8cc976ad18e8a44a09a9",
+    "support": "9e4284eef9dcc64a91b37d5b26f29b82a2fa2ddee671a9539599b68df24e29a7",
+    "missing_endpoints": "9f8622857717432b0c5d4a7d203106ab8e6f09d4a2a3647eb241d337cc4ab936",
+    "gap_checks": "8578ef6739e918ae3f8d75fe7b1da27e364bc88faee72128cd4215c0f5cf9980",
+    "settlements": "c02ed413953fbe08d63f7c1504d88ea21106c532dbf2470353320c193aa57b96",
+    "daily": "974c42ad2e48b7c4f6bc7a2c9ca6c2ee3cee28a023f490532cbaf3e9fee39827",
+    "digests": "7379bc6fc089528cc88e8b1f8919eca071f6dfe2b8040e7fa35f35234d6a936f",
+    "decisions": "a152e4dff9993f5c7375473a31a462aed0f42cc6df3074e9a3a1a3b58f3f199b",
+    "results": "76211442a8b098e29f1e29e77f6f43b831daae7f669fb98ce6d771513c5fc4a5"
+  }
+}

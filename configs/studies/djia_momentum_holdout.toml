@@ -1,0 +1,49 @@
+# Time holdout. Fix this file, the historical pool, the earlier estimates and
+# input hashes before generating any holdout score, winner or forward label.
+[study]
+id = "djia_momentum_holdout_2025_v1"
+parent = "djia_momentum_inference_v1"
+membership_asof = "2025-01-02"
+next_input_start = "2025-12-08"
+folds = 32
+first_decision = "2025-03-04"
+last_common_decision = "2025-11-05"
+common_origins = 172
+family_size = 544
+secondary_rule = "rolling"
+secondary_horizon = 20
+
+# Use the entire trading gap after the parent inputs and before the first
+# stock / SPY date of the separate Alpha Vantage example. The first SPY
+# close, warm-up, training, tests and label endpoints all lie inside it.
+# The Jan 2 roster is an as-of snapshot of the Nov 8, 2024 composition.
+# HON stays in the DJIA after the Oct 30 spin-off. SOLS never enters.
+[period]
+previous_benchmark_date = "2025-01-02"
+input_start = "2025-01-03"
+input_end = "2025-12-05"
+sessions = 232
+test_start = "2025-03-05"
+test_end = "2025-12-05"
+
+[paths]
+data = "../../artifacts/holdout_inputs/djia_daily.csv"
+benchmark = "../../artifacts/holdout_inputs/spy_returns.csv"
+memberships = "../../data/raw/djia_memberships_2025.csv"
+
+# Inherit all signal, training, execution, diagnostic and simulation rules.
+# Start afresh and refit only inside each rolling training window. No parent
+# prices, winners or open positions. No pooling or changes after observation.
+# Apply the same identity rule to 2 x (120 + 84 + 80 + 20) entries.
+# Remove 24 repeated entries as before. With just one year its 40 entries
+# also duplicate the common sample. Stop on a missing cell or family drift.
+#
+# Compare all common next-close results to the earlier four-year estimates.
+# Report the four original five-session primary tests separately. Also show
+# rolling 20-session IC and spread as secondary, with no promotion by result.
+# A negative direction repeats iff BOTH means are strictly negative.
+# For each row, evidence for recurrence also requires a holdout two-sided
+# 40-session block bootstrap Holm p <= 0.05 over the full distinct family.
+# Report the count of primary repeats and supported repeats out of four.
+# As a check only, also report Holm after padding to 704 with p=1.
+# No one-sided tests, extra sample searches or reversal strategy.

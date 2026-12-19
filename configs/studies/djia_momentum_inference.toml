@@ -1,0 +1,46 @@
+# Follow-up inference on a history whose signs, horizons and strata are known.
+# Frozen before any new resampling. No changes to the parent, no retraining
+# within a draw, no trading rule selection and no new out-of-sample claim.
+[study]
+id = "djia_momentum_inference_v1"
+parent = "djia_momentum_diagnostics_v1"
+primary_rules = ["fixed_20", "rolling"]
+primary_delay = 1
+primary_horizon = 5
+metrics = ["rank_ic", "spread"]
+alternative = "two-sided"
+alpha = 0.05
+family_size = 704
+
+# Test the mean daily Spearman IC and gross Q5-Q1, with the same date weights.
+# Include every results, decay, regime and year row. Deduplicate identical
+# (rule, delay, horizon, decision-date set, metric) keys. Preserve all aliases.
+# Four focal tests use the common sample. Treat the 40-session centered
+# bootstrap with Holm across the entire family as the primary evidence.
+# Apply Holm and exploratory Benjamini-Hochberg separately to each method
+# and block length. No choosing the best method, block, state or tail.
+[simulation]
+draws = 99999
+seed = 20261217
+block_lengths = [20, 40, 60]
+primary_block = 40
+tie_tolerance = 1e-12
+
+# Draw circular blocks of consecutive realized daily statistics with replacement,
+# trimming only the final block. Use the same starts for each (span, block).
+# Common, weekly and regime rows use 982 sessions. Resample their inclusion
+# masks alongside outcomes, never compress gaps. Year and available rows use
+# their own contiguous spans. Record empty draws and exclude them from counts.
+# Linear 2.5/97.5 percentiles are pointwise intervals on uncentered means.
+# Test zero with |resampled mean - observed| >= |observed|, allowing ties.
+#
+# Permutation reference: one bijection of the 30 lagged membership slots per
+# draw for all dates, rules, return horizons and subsets. Survivors retain
+# slots. Sorted entrants take the vacancies. Relabel the realized outcomes,
+# leaving scores, cohorts, market states and historical winners fixed.
+# Compare |permuted mean| >= |observed|, conditional on slot exchangeability.
+# For both procedures p = (1 + exceedances) / (1 + valid draws).
+#
+# Bootstrap starts are uniform uint16 from PCG64([seed, 7, 0, span, block]).
+# Permutations sort raw uint64 keys from PCG64([seed, 7, 1]) in ascending
+# order, breaking ties by slot. Hash little-endian uint16 arrays in row order.

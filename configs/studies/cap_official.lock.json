@@ -1,0 +1,9 @@
+{
+  "study_id": "cap_official_2018_2019_v1",
+  "files": {
+    "configs/studies/cap_official.toml": "cb62bfb40d2be3bcd426f29f8fb066f94986517eb73a645f386420201edf7fed"
+  },
+  "cache": {
+    "vendor.csv": "dbaa673b7a497f58c357603c6f9458dfce899e1846223961ce79034d668521b1"
+  }
+}

@@ -1,0 +1,86 @@
+{
+  "study_id": "cap_momentum_2025_v1",
+  "lock_sha256": "8626c782b8b534ec82cad837701c425739659eb9d5682856e31efebb39296278",
+  "sp500": {
+    "checks": {
+      "decisions_sha256": "437e1632b7d9d061c50050274f2c60096e6fcb7328d373a51733b387c29ff643",
+      "weekly_ranks_sha256": {
+        "fixed": "a34e372cc6db76dd387e8ea2614bafecb8ee54985a2ee75ef2b159aaa429e39b",
+        "rolling": "852aabe6074e2882fc2b94141a500eba4d8a1e83f68797d9d01a080585f5605a"
+      },
+      "coverage_sha256": "f72ed3426f71b9c1c58ed2b76a75fb097588a5d7b680c4e5707f194220def4e2",
+      "seat_mask_sha256": "445b518734944b02a84d13eec24a0026210bb81b30e41029682ec5e946f4845d"
+    },
+    "source_tables_sha256": {
+      "calendar": "da41207ebb5a8599bbd9391a83c897cb74fefa27dae41fc6e27b3a2f7b311877",
+      "daily": "0b65fc9946547a16f0e2255d41f8cedf56bee04e4fc7faabbb747da69d75ddf0",
+      "decay": "5244fe3b43f95e168a8f21a35270f0093a72ad8a31c1cd9a116123fc79ea2359",
+      "labels": "d6a5b6fceca96f66c3bac62454c1e0f9d8113e6c8dca04362816d008748d0464",
+      "regimes": "61bf47f60b583818cb1a7b5275b830506eb75150ba8d18f09152bfb9719322ad",
+      "scores": "411dab1266d1559dab01a3135b9201ae4f003ee5ee39c82953d19c2b0f1a4d68",
+      "yearly": "d1b76baa3690ddcb3655f7395bff40f4b15d6bbfd792608398b4b734b16943cb",
+      "results": "e3c1f42948289f8ec3093b76c4776c0da0d9af67ccfbb595dd2b6f6f97baebca"
+    }
+  },
+  "sp400": {
+    "checks": {
+      "decisions_sha256": "437e1632b7d9d061c50050274f2c60096e6fcb7328d373a51733b387c29ff643",
+      "weekly_ranks_sha256": {
+        "fixed": "db06360be7ce5e6bff2a590117601b651837ebc78850230357dbe197005c9216",
+        "rolling": "1c811778bfb6188e9ee348767261ea4ef879f8ddf6b716f954f9d6e946655694"
+      },
+      "coverage_sha256": "7075246e69cd982cb5fd707ce6c471936a076bfef7381c0467ac974da4c567a5",
+      "seat_mask_sha256": "f0c763f1d60b06b3d86cd8df1354f2686caf0380f4c4e0aa0f89f75bb5f38fe5",
+      "local_sha256": {
+        "training_audit": "c87c0ac0474120520d8254699b8352f26cf81a5931e611a0b6d06ce901bdf649",
+        "local_decisions": "eb3c763bae5471b45a8087f222fc46900ff197eec412ca10eaeb15c100a42da0",
+        "candidates": "763466510f16a696d7d9ee1d735176d245ee9c0d50f6be4d4913ca7db2ea6950"
+      },
+      "rolling_source": "SP500"
+    },
+    "source_tables_sha256": {
+      "calendar": "da41207ebb5a8599bbd9391a83c897cb74fefa27dae41fc6e27b3a2f7b311877",
+      "daily": "9ed1e56e2fbc9d4f7a901b0868b9e5af42a4171487439b971c4481554bb7e551",
+      "decay": "e7f70ff2870d15dd9ed7658e989dcfbdfc31cb7b2a2a3a090f0e7392ea6189e1",
+      "labels": "b880819faad5d9d05ae9798546d7b9257544326dd7941340f3caf28129482184",
+      "regimes": "26da8044bdaec7fae42d8d14323e7ad8566a5d363bc12c032390548366cbfb17",
+      "scores": "a3c4c46c49677d3009887b60950dbd49682e03eb59fe20f7811871ee0b957968",
+      "yearly": "ce1762d46e2e8eaa7986c098ef5dabc93078edde53bb6b8c8e7a21aa11a4669d",
+      "results": "82f9d7e393707f21a2b05d3e865e790cf9baad21a0fade4eeb5b4aae411fbbae"
+    }
+  },
+  "sp600": {
+    "checks": {
+      "decisions_sha256": "437e1632b7d9d061c50050274f2c60096e6fcb7328d373a51733b387c29ff643",
+      "weekly_ranks_sha256": {
+        "fixed": "d9163fecd0e055480885674999a324b0c78e94b8afbb35617d1e56c8531cbebf",
+        "rolling": "f9388f981f3c4e14c20613efcdade214d61b3c0ae9222af249117a85e83ad7c4"
+      },
+      "coverage_sha256": "6f70ba192fd5f9f0930d112112abf36bc0fe18599bb8446459976d53a64176f4",
+      "seat_mask_sha256": "6696447a6e6ca032b087c7296d9984baab97a1131a65ebb4f1aaa398cbbe012f",
+      "local_sha256": {
+        "training_audit": "3dc778ec663d5f4634fbf7a8b897c51d147add824b5be9387946402265362898",
+        "local_decisions": "353572986c0a1eef7406950106a944e9dd6c8509ee3079ca6d0377e9145cda20",
+        "candidates": "78cc1c9c89ccc8004e2a7d7aacd6e63f1526c763c5f8e6cb5e3392e5385869d0"
+      },
+      "rolling_source": "SP500"
+    },
+    "source_tables_sha256": {
+      "calendar": "da41207ebb5a8599bbd9391a83c897cb74fefa27dae41fc6e27b3a2f7b311877",
+      "daily": "4cc509c4ac17d641ef565a14fc1167aff465beb39dc91906638f8f48ac3f6815",
+      "decay": "f50d865de86252e3cbbc085b3e4b54b2643e1ec0fcb27b6db04a2ea7a7caf5e7",
+      "labels": "4894545da40d85bb2c343cd22e0664e6ef0dc9c3b8e8f9f8a046f65599c5f605",
+      "regimes": "05ed4b6b34962e182beee27234ad9cea8609a67ea98726d7ee6c8b13a60919c7",
+      "scores": "cacff9f0c5bb0ea60d61aa58f93b97639c64b9aa668ad39bae8281b77fbdedbc",
+      "yearly": "75bf053c69520c4944d8136567d1600c19872fcc9ac6b404cb55af616e6d82e3",
+      "results": "ce08977b5ada920bd18119992814f3dbe47c07cc246082658d907678a191ca40"
+    }
+  },
+  "comparison_sha256": {
+    "panel_daily": "3d91f9f6bb0045db145aa78736f95a0749f07cdafd49de01c5475aa84b7c8b82",
+    "control_draws": "2ea3339cb3b5b02953f169e9779f19b20abd3873861a475be843ddba3f5c6772",
+    "industry_counts": "b05fc8cb49809f79721236d4ed17f1edcea5e222264589bd8ef4a5b022245620",
+    "contrasts": "e279cdcfc4e6757cbebd6ad0ccef9b321e0d3c5cb3d262c42cdb7b857782b0bc",
+    "stability": "247c4bdd2203f4b7dc64f0e1bcf207210e6bea47d309ae1cfc8990dc2e69ddf2"
+  }
+}

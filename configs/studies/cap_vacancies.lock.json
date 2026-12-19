@@ -1,0 +1,9 @@
+{
+  "study_id": "cap_vacancies_2018_2019_v1",
+  "files": {
+    "cap_vacancies.toml": "8270775bd847c738b86fe48e8111bef11f0f866205cdd5d9d6fb71f861c443f8",
+    "cap_official.lock.json": "3ce307cb211d43b53c51540b83563a25a0406103e35a725effd3e7c008f9b7a3",
+    "cap_official_reference.json": "dbbf01c9382708419f0bed3466651cb5b53a42105cab3aa9005d758fafefa98e",
+    "cap_official_evidence.json": "2a0e795413c1e99a4effb816e652dc59ee05230ba00f6dbaeddb1171e079bdb9"
+  }
+}

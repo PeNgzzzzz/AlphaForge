@@ -268,12 +268,41 @@ def test_apply_split_adjustments_backwards_adjusts_prices_and_volume() -> None:
     assert adjusted["low"].tolist() == pytest.approx([49.5, 49.0, 54.0, 198.0])
     assert adjusted["close"].tolist() == pytest.approx([50.5, 50.5, 55.5, 201.0])
     assert adjusted["volume"].tolist() == pytest.approx([2000.0, 2000.0, 2100.0, 500.0])
+    assert adjusted["raw_close"].tolist() == ohlcv["close"].tolist()
+    assert adjusted["raw_volume"].tolist() == ohlcv["volume"].tolist()
+    assert adjusted["return_close"].tolist() == pytest.approx([101, 101, 111, 201])
     assert adjusted["price_adjustment_factor"].tolist() == pytest.approx(
         [0.5, 1.0, 1.0, 1.0]
     )
     assert adjusted["volume_adjustment_factor"].tolist() == pytest.approx(
         [2.0, 1.0, 1.0, 1.0]
     )
+    with pytest.raises(DataValidationError, match="already contains.*raw_close"):
+        apply_split_adjustments(adjusted, corporate_actions)
+
+
+def test_split_factors_separate_effective_events_from_later_splits() -> None:
+    """The first close includes its own split, and an ex-date need not have a quote."""
+    market = pd.DataFrame({
+        "symbol": "A",
+        "date": ["2026-02-02", "2026-02-04", "2026-02-05", "2026-02-06"],
+        "close": [100, 50, 100, 110],
+        "volume": [1000, 2000, 1000, 1000],
+    })
+    for column in ("open", "high", "low"):
+        market[column] = market["close"]
+    actions = pd.DataFrame({
+        "symbol": "A",
+        "ex_date": ["2026-02-09", "2026-02-05", "2026-02-03", "2026-02-02"],
+        "action_type": "split",
+        "split_ratio": [3.0, 0.5, 2.0, 4.0],
+    })
+
+    result = apply_split_adjustments(market, actions)
+    assert result["return_close"].tolist() == [100, 100, 100, 110]
+    assert result["volume_adjustment_factor"].tolist() == [3, 1.5, 3, 3]
+    assert result["volume"].tolist() == [3000] * 4
+    assert result["close"].tolist() == pytest.approx([100 / 3, 100 / 3, 100 / 3, 110 / 3])
 
 
 def test_apply_split_adjustments_ignores_cash_dividends() -> None:
@@ -302,6 +331,9 @@ def test_apply_split_adjustments_ignores_cash_dividends() -> None:
 
     assert adjusted["open"].tolist() == pytest.approx([100.0, 101.0])
     assert adjusted["close"].tolist() == pytest.approx([100.5, 101.5])
+    assert adjusted["raw_close"].equals(adjusted["close"])
+    assert adjusted["raw_volume"].equals(adjusted["volume"])
+    assert adjusted["return_close"].tolist() == adjusted["close"].tolist()
     assert adjusted["price_adjustment_factor"].tolist() == pytest.approx([1.0, 1.0])
     assert adjusted["volume_adjustment_factor"].tolist() == pytest.approx([1.0, 1.0])
 
