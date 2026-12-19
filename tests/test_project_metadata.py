@@ -10,6 +10,8 @@ import subprocess
 import sys
 from textwrap import dedent
 
+from packaging.requirements import Requirement
+from packaging.version import Version
 import pytest
 
 try:
@@ -143,6 +145,20 @@ def test_replay_jobs_share_only_this_runs_artifact_and_omit_original_inputs():
         assert "persist-credentials: false" in job
         assert "-r .github/replay-requirements.txt" in job
         assert "python -m venv" in job
+
+
+def test_replay_pillow_pin_includes_security_fixes() -> None:
+    """Matching producer and receiver locks alone cannot catch a shared downgrade."""
+    reference = PROJECT_ROOT / ".github" / "replay-requirements.txt"
+    lines = (line.partition("#")[0].strip() for line in reference.read_text().splitlines())
+    pins = [Requirement(line) for line in lines if line]
+    (pillow,) = [pin for pin in pins if pin.name.lower() == "pillow"]
+    assert pillow.marker is None and not pillow.extras and pillow.url is None
+    (spec,) = pillow.specifier
+    assert spec.operator == "=="
+    version = Version(spec.version)
+    assert not version.is_prerelease
+    assert version >= Version("13.0.0")
 
 
 def test_local_python_version_targets_314() -> None:

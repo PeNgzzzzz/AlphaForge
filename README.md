@@ -1609,6 +1609,21 @@ checks out the source and CI tooling without `configs/` or `data/` and installs
 the project with those pins into a fresh virtual environment. The regular
 test matrix resolves its dependencies separately.
 
+**Pillow in the replay environment.** The reference list pins Pillow, a
+Matplotlib dependency, to a release with the
+[13.0.0 security fixes](https://pillow.readthedocs.io/en/stable/releasenotes/13.0.0.html).
+The metadata test rejects a shared downgrade even when both jobs would
+produce identical locks. Replay uses Python 3.13 and 3.14. Pillow 13
+requires Python 3.11 or later, so the floating Python 3.10 compatibility
+job still uses an older release. Keep that job on trusted fixtures.
+
+Keep archived `requirements.lock` files intact. When replaying a trusted
+snapshot from Pillow 12.2.0 under 13.0.0, inspect `verification.json`
+before interpreting exit code 1. Check that `dependency_lock.changed`
+lists only `pillow`. The overall status stays `mismatch` even when
+`results_status` is `matched`. Compare the replay CSVs with the saved
+files separately when byte equality matters.
+
 The [replay script](scripts/ci_experiment_replay.py) imports both runs,
 moves the experiment root, verifies by run ID and re-exports each run.
 The new ZIP's file list, sizes and SHA-256 values must equal the original

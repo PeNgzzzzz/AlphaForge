@@ -138,6 +138,34 @@ def test_explicit_config_keeps_snapshot_intact_and_reports_new_input_bytes(archi
         verify_run(run_dir=archived_sweep, config_path=config)
 
 
+def test_pillow_upgrade_preserves_snapshot_results_and_original_lock(tmp_path, monkeypatch):
+    """Model the historical pins in metadata without installing an affected release."""
+    run = tmp_path / "archived"
+    config = _local_config(tmp_path / "source")
+    installed = dependency_lock.package_metadata.version
+    pillow_version = "12.2.0"
+    monkeypatch.setattr(
+        dependency_lock.package_metadata, "version",
+        lambda name: pillow_version if name == "pillow" else installed(name),
+    )
+    assert main([
+        *SWEEP, "--config", str(config), "--snapshot-inputs", "--artifact-dir", str(run),
+    ]) == 0
+    before = _files(run)
+    pillow_version = "13.0.0"
+    output = tmp_path / "verification"
+    assert main(["verify-run", "--run-dir", str(run), "--artifact-dir", str(output)]) == 1
+    report = _read(output / "verification.json")
+    assert report["status"] == "mismatch"
+    assert report["dependency_lock"]["changed"] == {
+        "pillow": {"saved": "12.2.0", "current": "13.0.0"}
+    }
+    assert all(check["status"] == "matched" for check in report["fingerprints"].values())
+    assert report["results_status"] == "matched"
+    assert (output / "replay/results.csv").read_bytes() == (run / "results.csv").read_bytes()
+    assert _files(run) == before
+
+
 def test_only_lock_preserves_original_path_behavior_and_detects_transitive_drift(tmp_path, monkeypatch):
     run = tmp_path / "sweep"
     config = _local_config(tmp_path / "external")
