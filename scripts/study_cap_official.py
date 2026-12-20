@@ -9,7 +9,7 @@ import pandas as pd
 
 from alphaforge.cli.artifacts import write_artifact_bundle
 from alphaforge.cli.errors import WorkflowError
-from alphaforge.common.csv_io import read_csv_round_trip
+from alphaforge.common.csv_io import read_csv_cells
 from alphaforge.common.errors import AlphaForgeError
 
 if __package__:
@@ -106,9 +106,12 @@ def verify_output(directory: Path, expected: dict) -> None:
     """Preserve text and leading zeros. Only the unused retrospective training IC is rounded."""
     tables = {}
     for path in directory.glob("*.csv"):
-        table = read_csv_round_trip(path, dtype=str, na_filter=False)
-        if "train_mean_ic" in table:
-            table["train_mean_ic"] = table.train_mean_ic.replace("", "nan").astype(float)
+        try:
+            table = read_csv_cells(path)
+            if "train_mean_ic" in table:
+                table["train_mean_ic"] = table.train_mean_ic.replace("", "nan").astype(float)
+        except (OSError, ValueError) as error:
+            raise WorkflowError(f"Invalid validation table {path.name}.") from error
         tables[path.stem] = table
     compare(tables, expected)
 

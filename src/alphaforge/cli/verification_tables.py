@@ -10,6 +10,7 @@ import numpy as np
 import pandas as pd
 
 from alphaforge.cli.errors import WorkflowError
+from alphaforge.common.csv_io import read_csv_cells
 
 RTOL = 1e-9
 ATOL = 1e-12
@@ -72,16 +73,16 @@ def compare_table(
     report = {"keys": keys, "replayed_rows": len(replayed)}
     try:
         # Keep leading zeros, NA-like symbols, blank dates and invalid numbers distinguishable.
-        saved = pd.read_csv(path, dtype=str, keep_default_na=False, skip_blank_lines=False)
+        saved = read_csv_cells(path)
     except (ValueError, OSError) as exc:
         return {**report, "status": "mismatch", "reason": f"Unreadable {path.name}: {exc}"}
     report["saved_rows"] = len(saved)
     issues = []
-    if not isinstance(saved.index, pd.RangeIndex) or set(saved.columns) != set(replayed.columns):
+    if set(saved.columns) != set(replayed.columns):
         report["missing_columns"] = sorted(set(replayed.columns) - set(saved.columns))
         report["extra_columns"] = sorted(set(saved.columns) - set(replayed.columns))
         issues.append("CSV schema differs")
-        if not isinstance(saved.index, pd.RangeIndex) or set(keys) - set(saved.columns):
+        if set(keys) - set(saved.columns):
             return {**report, "status": "mismatch", "reason": issues[0]}
     saved = _indexed(saved, keys)
     replayed = _indexed(replayed, keys)

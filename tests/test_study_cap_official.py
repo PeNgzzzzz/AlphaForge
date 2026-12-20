@@ -266,6 +266,21 @@ def test_publication_rejects_unplanned_tables_and_changed_selection_fields(runne
         runner.verify_output(tmp_path, expected)
 
 
+@pytest.mark.parametrize("data", [
+    "extra,00001234,10.01,", "00001234,10.01", "00001234,10.01,\n", "00001234,10.01,\x00changed",
+])
+def test_verify_rejects_extra_or_missing_cells_even_if_pandas_infers_the_expected_values(
+    runner, tmp_path, data,
+):
+    expected = runner.parent.result_hashes({
+        "results": pd.DataFrame({"cik": ["00001234"], "close": [10.01], "note": [""]}),
+    })
+    path = tmp_path / "results.csv"
+    path.write_text(f"cik,close,note\n{data}\n")
+    with pytest.raises(WorkflowError, match="results"):
+        runner.verify_output(tmp_path, expected)
+
+
 def test_nonempty_directory_rejected_before_reading_prices(runner, tmp_path, monkeypatch):
     path = tmp_path / "report.txt"
     path.write_text("keep")

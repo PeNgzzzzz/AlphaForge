@@ -59,7 +59,7 @@ artifacts/*
 !artifacts/stage4_report/
 !artifacts/stage4_report/**
 
-# Vibe coding files
+# Local project notes
 AGENTS.md
 PLANS.md
 DETAILS.md
