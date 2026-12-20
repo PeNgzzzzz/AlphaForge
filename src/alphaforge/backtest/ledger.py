@@ -8,6 +8,8 @@ import pandas as pd
 from alphaforge.backtest.engine import (
     BacktestError,
     _attach_borrow_cost_fields,
+    _check_execution_inputs,
+    _normalize_optional_column_name,
     prepare_daily_backtest_panel,
 )
 from alphaforge.backtest.settlements import SETTLEMENT_FIELDS, carry_execution_rates
@@ -86,6 +88,10 @@ def build_position_ledger(
         turnover_budget=turnover_budget,
         turnover_budget_frequency=turnover_budget_frequency,
     )
+    borrow_fee_bps_column = _normalize_optional_column_name(
+        borrow_fee_bps_column, parameter_name="borrow_fee_bps_column",
+    )
+    _check_execution_inputs(frame, weight_column.strip(), borrow_fee_bps_column=borrow_fee_bps_column)
     if settlements is not None:
         carry_execution_rates(panel, borrow_fee_bps_column)
     panel = _attach_borrow_cost_fields(

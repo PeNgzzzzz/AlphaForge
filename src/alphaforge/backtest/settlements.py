@@ -9,14 +9,13 @@ import pandas as pd
 
 from alphaforge.data._validation import DataValidationError
 from alphaforge.data.exit_claims import validate_exit_terms
-from alphaforge.data.market_data import CANONICAL_OHLCV_COLUMNS
+from alphaforge.data.market_data import MARKET_FIELDS
 
 SETTLEMENT_FIELDS = [
     "is_settlement", "settlement_successor", "cash_received_weight",
     "stock_delivered_weight", "stock_received_weight", "cancelled_plan_target",
     "cancelled_plan_periods", "cancelled_signal_count",
 ]
-_QUOTE_FIELDS = {*CANONICAL_OHLCV_COLUMNS, "raw_close", "raw_volume", "return_close"}
 
 
 @dataclass(frozen=True)
@@ -52,7 +51,7 @@ def _nominal(panel: pd.DataFrame, row: int, *, close_only: bool) -> float:
 def carry_execution_rates(panel: pd.DataFrame, *fields: str | None) -> None:
     """On terminal rows charge any scheduled d−1 trade at its last quoted rates."""
     for name in fields:
-        if name in _QUOTE_FIELDS or name in SETTLEMENT_FIELDS:
+        if name in MARKET_FIELDS or name in SETTLEMENT_FIELDS:
             raise DataValidationError("Settlement costs need distinct rate or bucket columns.")
         if name is not None and name in panel:
             previous = panel.groupby("symbol", sort=False)[name].shift()
@@ -66,7 +65,7 @@ def add_settlement_rows(
     """Append unpriced accounting rows only after the real bars have been validated."""
     if "raw_close" not in panel or weight_column == "raw_close" or set(SETTLEMENT_FIELDS) & set(panel):
         raise DataValidationError("Expected raw_close and no precomputed settlement fields.")
-    if set(execution_fields) & (_QUOTE_FIELDS | set(SETTLEMENT_FIELDS)):
+    if set(execution_fields) & (MARKET_FIELDS | set(SETTLEMENT_FIELDS)):
         raise DataValidationError("Settlement execution fields must be distinct from price and event fields.")
     if panel[weight_column].lt(0).any():
         raise DataValidationError("Exit settlement supports long-only portfolios.")

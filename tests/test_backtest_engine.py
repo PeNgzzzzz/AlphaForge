@@ -12,6 +12,8 @@ from alphaforge.backtest import (
     prepare_daily_backtest_panel,
     run_daily_backtest,
 )
+from alphaforge.features.borrow_join import attach_borrow_availability_asof
+from alphaforge.features.trading_status_join import attach_trading_status_asof
 
 
 def test_prepare_daily_backtest_panel_applies_signal_delay_without_lookahead() -> None:
@@ -190,6 +192,17 @@ def test_drift_rejects_nonpositive_portfolio_value() -> None:
     )
     with pytest.raises(BacktestError, match="2024-01-03.*gross"):
         run_daily_backtest(frame)
+
+
+@pytest.mark.parametrize("fee", [10.0, 11.0])
+def test_realized_costs_cannot_compound_an_exhausted_book(fee: float) -> None:
+    frame = _panel_with_weights([
+        ("2024-01-02", "A", 10_000.0, 1.0),
+        ("2024-01-03", "A", 10.0, 1.0),
+        ("2024-01-04", "A", 20.0, 0.0),
+    ])
+    with pytest.raises(BacktestError, match="2024-01-03.*net"):
+        run_daily_backtest(frame, transaction_cost_bps=fee)
 
 
 def test_drift_rejects_missing_price_for_held_position() -> None:
@@ -595,6 +608,69 @@ def test_run_daily_backtest_blocks_untradable_rebalance_trades() -> None:
     assert fourth_day["gross_exposure"] == pytest.approx(1.0)
     assert fourth_day["target_effective_weight_gap"] == pytest.approx(1.0)
     assert bool(fourth_day["tradability_limit_applied"])
+
+
+@pytest.mark.parametrize(("timing", "entry"), [("close", 1), ("next_close", 2)])
+def test_effective_halt_cannot_cancel_an_earlier_fill(timing: str, entry: int) -> None:
+    dates = pd.bdate_range("2026-01-05", periods=entry + 2)
+    prices = [100.0] * entry + [40.0, 50.0]
+    frame = _panel_with_weights([
+        (date, "A", price, 1.0 if date == dates[0] else 0.0)
+        for date, price in zip(dates, prices, strict=True)
+    ])
+    status = pd.DataFrame({
+        "symbol": "A", "effective_date": dates[[0, entry]],
+        "is_tradable": [True, False], "status_reason": ["regular", "halt"],
+    })
+    joined = attach_trading_status_asof(frame, status)
+    daily, panel = run_daily_backtest(
+        joined, tradable_column="trading_is_tradable", fill_timing=timing, return_panel=True,
+    )
+    assert not panel.trading_is_tradable.iloc[entry]
+    assert panel.is_tradable.iloc[entry] and not panel.is_tradable.iloc[entry + 1]
+    assert daily.turnover.iloc[entry:].tolist() == [1., 0.]
+    assert daily.net_nav.iloc[entry:].tolist() == pytest.approx([0.4, 0.5])
+    assert daily.tradability_limit_applied.iloc[entry + 1]
+
+
+def test_borrow_availability_is_checked_at_the_fill_close_for_each_symbol() -> None:
+    dates = pd.bdate_range("2026-01-05", periods=3)
+    frame = _panel_with_weights([
+        (date, name, 100., -0.5) for name in ("B", "A") for date in dates
+    ])
+    status = pd.DataFrame({
+        "symbol": ["A", "A", "B", "B"], "effective_date": dates[[0, 1, 0, 1]],
+        "is_borrowable": [True, False, False, True],
+    })
+    joined = attach_borrow_availability_asof(frame, status, fields=["is_borrowable"])
+    panel = prepare_daily_backtest_panel(joined, shortable_column="borrow_is_borrowable")
+    path = panel.pivot(index="date", columns="symbol", values="effective_weight")
+    assert path.A.tolist() == [0, -0.5, 0]
+    assert path.B.tolist() == [0, 0, -0.5]
+
+
+@pytest.mark.parametrize(("field", "column"), [
+    ("max_trade_weight_column", "volume"), ("commission_bps_column", "effective_weight"),
+    ("slippage_bps_column", "close"), ("max_trade_weight_column", "portfolio_weight"),
+])
+def test_execution_inputs_cannot_use_the_return_end_mark_or_new_decision(
+    field: str, column: str,
+) -> None:
+    panel = _panel_with_weights([
+        ("2026-01-05", "A", 100., 1.0), ("2026-01-06", "A", 110., 0.0),
+    ])
+    with pytest.raises(BacktestError, match=column):
+        run_daily_backtest(panel, **{field: column})
+
+
+@pytest.mark.parametrize("field", ["post_return_weight", "gross_return_contribution", "effective_weight"])
+def test_existing_cost_input_cannot_be_replaced_by_the_result_it_will_charge(field: str) -> None:
+    frame = _panel_with_weights([
+        ("2026-01-05", "A", 100., .5), ("2026-01-06", "A", 200., 0.0),
+    ])
+    frame[field] = 250.
+    with pytest.raises(BacktestError, match=field):
+        run_daily_backtest(frame, commission_bps_column=field)
 
 
 def test_run_daily_backtest_applies_directional_trade_limits() -> None:

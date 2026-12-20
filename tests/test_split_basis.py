@@ -6,17 +6,19 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from alphaforge.backtest import prepare_daily_backtest_panel
+from alphaforge.backtest import BacktestError, prepare_daily_backtest_panel, run_daily_backtest
 from alphaforge.cli.pipeline import build_dataset_from_config
 from alphaforge.cli.research_metadata import (
     build_dataset_feature_metadata_from_config,
     build_signal_pipeline_metadata_from_config,
 )
-from alphaforge.common.config import AlphaForgeConfig, parse_pipeline_config
+from alphaforge.common.config import AlphaForgeConfig, ConfigError, parse_pipeline_config
 from alphaforge.data import DataValidationError, apply_split_adjustments
 from alphaforge.features import build_research_dataset
-from alphaforge.portfolio import build_long_only_weights
-from alphaforge.signals import add_mean_reversion_signal, add_momentum_signal, add_trend_signal
+from alphaforge.portfolio import PortfolioConstructionError, build_long_only_weights
+from alphaforge.signals import (
+    add_mean_reversion_signal, add_momentum_signal, add_trend_signal, residualize_signal_by_date,
+)
 
 
 @pytest.fixture
@@ -169,14 +171,98 @@ def test_incomplete_split_panel_cannot_fall_back_to_adjusted_levels(
         build_research_dataset(frame, minimum_price=75)
 
 
+@pytest.mark.parametrize(("field", "value"), [
+    ("return_close", float("nan")), ("return_close", 0.0), ("raw_close", float("inf")),
+    ("raw_volume", -1), ("price_adjustment_factor", float("nan")),
+    ("return_close", 999.0),
+])
+def test_corrupt_split_units_fail_before_marks_or_fills(
+    split_config: AlphaForgeConfig, field: str, value: float,
+) -> None:
+    frame = build_dataset_from_config(split_config).assign(portfolio_weight=0.5)
+    frame[field] = frame[field].astype(float)
+    frame.loc[1, field] = value
+    with pytest.raises(DataValidationError, match=field):
+        prepare_daily_backtest_panel(frame)
+
+
+def test_back_adjusted_display_columns_cannot_drive_decisions(
+    split_config: AlphaForgeConfig,
+) -> None:
+    with pytest.raises(ConfigError, match="cross_sectional_residualize_columns.*volume"):
+        replace(split_config, signal=replace(
+            split_config.signal, cross_sectional_residualize_columns=("volume",),
+        ))
+    frame = build_dataset_from_config(split_config).assign(portfolio_weight=0.5)
+    with pytest.raises(ValueError, match="price_adjustment_factor"):
+        residualize_signal_by_date(
+            frame, score_column="daily_return", exposure_columns=["price_adjustment_factor"],
+        )
+    with pytest.raises(PortfolioConstructionError, match="close"):
+        build_long_only_weights(frame, score_column="close", top_n=1)
+    with pytest.raises(PortfolioConstructionError, match="volume"):
+        build_long_only_weights(
+            frame, score_column="daily_return", top_n=1, factor_exposure_bounds=[("volume", None, 10.)],
+        )
+    with pytest.raises(BacktestError, match="price_adjustment_factor"):
+        run_daily_backtest(frame, max_trade_weight_column="price_adjustment_factor")
+    with pytest.raises(BacktestError, match="volume_adjustment_factor"):
+        run_daily_backtest(frame, commission_bps_column="volume_adjustment_factor")
+    # The same day's original prices remain usable for delayed decisions.
+    weights = build_long_only_weights(frame, score_column="raw_close", top_n=1)
+    assert weights.groupby("date").portfolio_weight.sum().eq(1).all()
+
+
+def test_future_split_preserves_all_trailing_ranges_and_liquidity() -> None:
+    prices = pd.DataFrame([
+        ("2020-01-02", "A", 100, 102, 98, 100, 120),
+        ("2020-01-03", "A", 100, 105, 99, 104, 122),
+        ("2020-01-06", "A", 52, 55, 51, 54, 250),
+        ("2020-01-07", "A", 53, 54, 50, 52, 246),
+    ], columns=["date", "symbol", "open", "high", "low", "close", "volume"])
+    splits = pd.DataFrame({
+        "symbol": "A", "action_type": "split",
+        "ex_date": ["2020-01-06", "2020-01-10"], "split_ratio": [2, 3],
+    })
+    features = [
+        "average_true_range", "normalized_average_true_range", "garman_klass_volatility",
+        "parkinson_volatility", "rogers_satchell_volatility", "yang_zhang_volatility",
+        "amihud_illiquidity", "relative_volume", "volume_shock", "dollar_volume_shock",
+        "dollar_volume_zscore", "relative_dollar_volume",
+    ]
+
+    def trailing(actions: pd.DataFrame) -> pd.DataFrame:
+        dataset = build_research_dataset(
+            apply_split_adjustments(prices, actions),
+            **{f"{name}_window": 2 for name in features},
+        )
+        return dataset[[f"{name}_2d" for name in features]]
+
+    observed = trailing(splits.iloc[:1])
+    # Report each range in units traded that day, including history across the split.
+    assert observed.average_true_range_2d.iloc[1:].tolist() == pytest.approx([5, 3.5, 4])
+    assert observed.normalized_average_true_range_2d.iloc[2] == pytest.approx(3.5 / 54)
+    assert observed.relative_volume_2d.iloc[2] == pytest.approx(250 / 242)
+    pd.testing.assert_frame_equal(trailing(splits), observed, check_exact=True)
+
+
 def test_split_adjusted_metadata_identifies_the_units_used(
     split_config: AlphaForgeConfig,
 ) -> None:
+    split_config = replace(split_config, dataset=replace(
+        split_config.dataset, average_true_range_window=2, relative_volume_window=2,
+        amihud_illiquidity_window=2,
+    ))
     entries = build_dataset_feature_metadata_from_config(split_config)
     inputs = {entry["column"]: entry["inputs"] for entry in entries}
     assert inputs["market_cap"] == ["shares_outstanding", "raw_close"]
     assert inputs["valuation_eps_to_price"] == ["fundamental_eps", "raw_close"]
     assert inputs["rolling_average_volume_2d"] == ["raw_volume"]
+    assert inputs["average_true_range_2d"] == [
+        "raw_high", "raw_low", "previous return_close", "effective_split_factor",
+    ]
+    assert "effective_split_factor" in inputs["relative_volume_2d"]
+    assert inputs["amihud_illiquidity_2d"] == ["daily_return", "raw_close", "raw_volume"]
     assert "raw_close" in inputs["is_universe_eligible"]
     assert "raw_volume" in inputs["is_universe_eligible"]
     assert inputs["daily_return"][0] == "return_close"

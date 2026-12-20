@@ -20,15 +20,41 @@ from alphaforge.common.validation import (
     parse_numeric_series,
 )
 from alphaforge.data.adjusted_prices import as_traded_columns, return_close_column
-from alphaforge.data.market_data import validate_price_panel
+from alphaforge.data.market_data import MARKET_FIELDS, check_split_inputs, validate_price_panel
 
 _BORROW_COST_TRADING_DAYS_PER_YEAR = 252.0
 _TURNOVER_LIMIT_TOLERANCE = 1e-12
 _TURNOVER_BUDGET_FREQUENCIES = {"all", "annual", "monthly"}
+_ASOF_FLAGS = {"trading_is_tradable", "borrow_is_borrowable"}
+_END_OF_INTERVAL_FIELDS = MARKET_FIELDS | {
+    "daily_return", "log_return", "asset_return", "target_weight", "portfolio_weight",
+    "executed_weight", "effective_weight", "post_return_weight", "weight_change",
+    "target_return_contribution", "gross_return_contribution", "turnover_contribution",
+    "commission_cost_contribution", "slippage_cost_contribution", "market_impact_cost_contribution",
+    "trading_cost_contribution", "gross_implementation_shortfall_contribution",
+    "gross_implementation_shortfall_contribution_abs",
+}
 
 
 class BacktestError(AlphaForgeError):
     """Raised when daily backtest inputs or settings are invalid."""
+
+
+def _check_execution_inputs(
+    frame: pd.DataFrame, weight_column: str, **columns: str | None,
+) -> None:
+    """Keep rates and execution constraints separate from the results they determine."""
+    for option, column in columns.items():
+        if column is None:
+            continue
+        if column not in frame:
+            raise BacktestError(f"daily backtest input is missing {option} '{column}'.")
+        if column == weight_column or column in _END_OF_INTERVAL_FIELDS:
+            raise BacktestError(f"{option} cannot use the price, target or backtest output '{column}'.")
+        if column in _ASOF_FLAGS and option not in {
+            "shortable_column", "tradable_column", "can_buy_column", "can_sell_column",
+        }:
+            raise BacktestError(f"{option} cannot use the effective-date flag '{column}'.")
 
 
 def prepare_daily_backtest_panel(
@@ -80,6 +106,8 @@ def prepare_daily_backtest_panel(
       over multiple close-to-close periods when an execution horizon is configured
     - participation caps use the previous session's close times volume,
       with zero capacity if that symbol has no quote on that session
+    - joined trading and borrow flags use that same previous close. Custom
+      execution columns must already describe the interval starting there
     - ``executed_weight`` on date ``t`` applies the rebalance schedule,
       short availability, tradability, direction-specific execution flags,
       partial rebalance fraction, execution horizon, row-level trade /
@@ -165,6 +193,7 @@ def prepare_daily_backtest_panel(
         weight_column=weight_column,
         source="daily backtest input",
     )
+    check_split_inputs(panel, weight_column, error_factory=BacktestError)
     fill_delay_periods = _fill_delay_periods(fill_timing)
     execution_delay = signal_delay + fill_delay_periods
     deliveries = {}
@@ -175,6 +204,11 @@ def prepare_daily_backtest_panel(
             execution_fields=[shortable_column, tradable_column, can_buy_column, can_sell_column,
                               rebalance_stagger_column, max_trade_weight_column],
         )
+    _check_execution_inputs(
+        frame, weight_column, shortable_column=shortable_column, tradable_column=tradable_column,
+        can_buy_column=can_buy_column, can_sell_column=can_sell_column,
+        rebalance_stagger_column=rebalance_stagger_column, max_trade_weight_column=max_trade_weight_column,
+    )
     shortable_values = _prepare_shortable_values(
         panel,
         column_name=shortable_column,
@@ -238,10 +272,18 @@ def prepare_daily_backtest_panel(
     panel["execution_delay_periods"] = execution_delay
     panel["delayed_target_date"] = decision_dates
     panel["delayed_target_weight"] = targets
-    panel["is_shortable"] = shortable_values.to_numpy()
-    panel["is_tradable"] = tradable_values.to_numpy()
-    panel["is_buyable"] = can_buy_values.to_numpy()
-    panel["is_sellable"] = can_sell_values.to_numpy()
+    # A flag first effective at t cannot block a t-1 fill. Keep the original
+    # joined observations intact for decisions and expose the applied flags.
+    for output, name, values in (
+        ("is_shortable", shortable_column, shortable_values),
+        ("is_tradable", tradable_column, tradable_values),
+        ("is_buyable", can_buy_column, can_buy_values),
+        ("is_sellable", can_sell_column, can_sell_values),
+    ):
+        if name in _ASOF_FLAGS:
+            values = values.groupby(panel["symbol"], sort=False).shift(fill_value=False)
+            values = values.where(consecutive, False)
+        panel[output] = values.to_numpy()
     panel["rebalance_stagger_bucket"] = rebalance_stagger_values.to_numpy()
     panel["short_constrained_target_weight"] = panel["delayed_target_weight"].mask(
         panel["delayed_target_weight"].lt(0.0) & ~panel["is_shortable"],
@@ -839,6 +881,11 @@ def run_daily_backtest(
         carry_execution_rates(
             panel, commission_bps_column, slippage_bps_column, liquidity_bucket_column, borrow_fee_bps_column,
         )
+    _check_execution_inputs(
+        frame, weight_column.strip(), commission_bps_column=commission_bps_column,
+        slippage_bps_column=slippage_bps_column, liquidity_bucket_column=liquidity_bucket_column,
+        borrow_fee_bps_column=borrow_fee_bps_column,
+    )
     commission_bps_values = _prepare_cost_bps_values(
         panel,
         column_name=commission_bps_column,
@@ -980,6 +1027,12 @@ def run_daily_backtest(
         daily["turnover"],
     )
     daily["net_return"] = daily["gross_return"] - daily["transaction_cost"]
+    exhausted = ~np.isfinite(daily["net_return"]) | daily["net_return"].le(-1.0)
+    if exhausted.any():
+        date = daily.loc[exhausted, "date"].iloc[0]
+        raise BacktestError(
+            f"{date.date()}: net portfolio growth must be finite and positive after costs."
+        )
     daily["net_implementation_shortfall"] = (
         daily["target_return"] - daily["net_return"]
     )
