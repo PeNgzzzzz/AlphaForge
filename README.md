@@ -133,7 +133,10 @@ AlphaForge requires **Python 3.14 or newer**. The local version file and
 
 ### Data and Research
 
-- CSV and Parquet OHLCV loading
+- CSV and Parquet OHLCV loading. The CSV loaders for quotes and dated
+  security data read `symbol` as text. Codes such as `000001`, `1` and `NA`
+  stay distinct. Empty symbols, duplicate headers and inferred row indexes
+  fail validation. Store symbols as text in Parquet as well.
 - Canonical schema validation
 - CSV and Parquet trading calendar loading with canonical date-only session normalization
 - CSV and Parquet benchmark return-series loading with canonical `date` / `benchmark_return` normalization
@@ -379,6 +382,14 @@ return. A trade's `decision_date`, `decision_fold_index`,
 signal and its target before execution limits. A delay or a multi-day execution plan
 can carry that signal into another window. The position table shows the
 current delayed target, which may already differ from a pending trade's target.
+
+For current exports the offline report checks the originating close against
+the execution delay, the selected parameter against the winner on that close,
+and the target against the scheduled plan. It recomputes post-return weights
+and checks that each position carries to the next portfolio date, including
+across folds. Older exports without decision fields cannot establish trade
+origins. Use [the replay command](#verify-a-saved-experiment) to compare the
+saved results with a new computation from the inputs.
 
 To reconcile a date, sum `position_return_contribution` for gross return.
 Sum `trading_cost` across trades and `borrow_cost_contribution` across positions
@@ -1950,7 +1961,10 @@ Reordering rows or columns is harmless. Duplicate keys, missing or extra
 rows and changed fields fail the check. Where unique keys are available,
 the report still compares shared rows and columns to expose differences
 in [older archives](RESULTS.md#replay-the-historical-showcase). Empty
-trade ledgers still need headers. Counts, choices, flags and labels must
+trade ledgers still need headers. Each record must contain one cell per
+header, including the trailing comma for an empty final cell. The same
+structural checks apply to `--verify-only` for the closing-price, vacancy
+and joint sensitivity studies. Counts, choices, flags and labels must
 match exactly. Floating-point comparisons use `rtol=1e-9` and `atol=1e-12`. Blank numeric cells match only
 undefined replay values.
 
@@ -2148,7 +2162,8 @@ holdout for evaluation.
   weights `w` and asset returns `r`, each closing weight is
   `w_i * (1 + r_i) / (1 + sum(w_j * r_j))`. Residual cash earns zero. The
   denominator uses gross portfolio growth. Fees reduce net returns separately.
-  Nonpositive or nonfinite gross growth stops the run.
+  The run stops if gross growth or net growth after realized costs is
+  nonpositive or nonfinite. Hypothetical fee shocks remain separate.
 - **Long-only buying power.** After per-symbol limits and small-trade clipping,
   available weight equals unused capacity plus executable sales. If buys exceed
   that amount, the engine scales only the buys in proportion to their size and
@@ -2178,8 +2193,21 @@ holdout for evaluation.
 - **Label isolation.** Signal, portfolio and execution columns cannot reference
   `forward_return_<horizon>d`, even on precomputed panels. The configuration
   also protects the label named by `diagnostics.forward_return_column`.
-  Diagnostics can still read these labels. Callers must verify the availability
-  of other custom columns, including renamed external data.
+  Feature caches apply this check to features and signal aliases, including
+  horizons omitted from the cache manifest. Diagnostics can still read labels.
+  Cross-sectional transforms must group by `date`, optionally with other
+  fields. Scores must be finite where observed. Weight outputs cannot replace
+  the scores, constraints or quotes used to form a portfolio.
+- **Execution inputs.** A trade on the row ending at `t` uses the close at
+  `t-1`. The joined flags `trading_is_tradable` and `borrow_is_borrowable`
+  use their values at that close for both fill timings. A halt first reported
+  at `t` cannot cancel a purchase at `t-1`. Custom flags, stagger buckets,
+  limits and trading rates on row `t` must already describe the fill at
+  `t-1`. Keep them separate from the end-of-interval quote, portfolio
+  targets, realized weights and return contributions. The borrow fee
+  on row `t` accrues on that interval's
+  actual short exposure. Callers must verify the timing of custom inputs,
+  including renamed external data.
 - **Walk-forward IC and coverage.** Each train or test window uses only labels
   whose final close falls within that window. For `forward_return_2d`, the
   symbol must have two later observations by the window's last close. A gap can
@@ -2263,9 +2291,8 @@ Trading status filters use the effective-date-safe trading status join, then
 apply `universe.lag` before deciding eligibility. Missing lagged status and
 explicit `is_tradable = false` both exclude the row. The joined
 `trading_is_tradable` column can also be passed to `[backtest].tradable_column`
-to block rebalance trades on explicitly untradable rows while carrying existing
-positions. This is a conservative halt/suspension-style research and execution
-constraint; separate explicit `[backtest].can_buy_column` /
+to block trades when the security was untradable at the execution close.
+The position carries forward. Separate explicit `[backtest].can_buy_column` /
 `[backtest].can_sell_column` settings can block only the matching trade
 direction for limit-up / limit-down-style research assumptions. These settings
 do not infer market states from OHLCV data, model intraday halt timing, partial
@@ -2357,13 +2384,19 @@ price series for different calculations.
 
 | Columns | Meaning and use |
 | --- | --- |
-| `raw_close`, `raw_volume` | As-traded units for universe thresholds, average volume, participation caps, market cap and valuation. A later 2-for-1 split leaves a prior $100 close above a $75 threshold. |
-| `return_close` | Value of one share held since the symbol's first observation, including splits effective through each date. Returns, forward labels and the three built-in price signals use this series. A later split cannot change a historical tie through rounding. |
-| `open`, `high`, `low`, `close`, `volume` | Backward-adjusted OHLCV. These levels and the two adjustment factors depend on future splits. Use the as-traded fields for custom historical level comparisons. |
+| `raw_open`, `raw_high`, `raw_low`, `raw_close`, `raw_volume` | As-traded bars. Universe thresholds, participation caps, dollar volume, market cap and valuations use observed units. A later 2-for-1 split leaves a prior $100 close above a $75 threshold. |
+| `return_close`, `effective_split_factor` | The value of one initial share equals the raw close times the product of splits effective since the first observation. Returns, forward labels and the three built-in price signals use this series. |
+| `open`, `high`, `low`, `close`, `volume` | Backward-adjusted display values. These levels and the price and volume adjustment factors depend on future splits. Decision inputs on this panel cannot use them directly. |
 
-Rebuild older adjusted panels from raw OHLCV and corporate actions to include
-all three series. Passing an adjusted panel through the adjustment step again
-raises a validation error.
+Rolling ranges compare bars in initial-share units using effective splits.
+Average true range (ATR) is converted back to the current share basis.
+Normalized ATR divides by the current raw close. Relative volume and volume
+shock use raw volume divided by the effective factor. A later split leaves
+all these historical features unchanged.
+
+Rebuild older adjusted panels from raw OHLCV and corporate actions. Missing
+or inconsistent split fields, nonfinite quotes and repeated adjustment raise
+validation errors.
 
 Optional shares-outstanding files can be validated independently and, when explicitly enabled, used for market-cap features:
 

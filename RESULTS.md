@@ -46,10 +46,32 @@ saved run, follow the [price revision](#replaying-a-saved-experiment),
 [portable archive](#verifying-a-portable-archive) and [complete round trip](#round-trip-a-complete-experiment).
 
 The [study configurations](configs/studies/) and selected evidence tables
-are included. The historical price archives are separate. The hosted jobs
-exercise the full offline test suite and migrate two synthetic runs.
-[Historical CSV comparisons](#numpy-255-compatibility) use the frozen
-inputs locally.
+are included. The historical price archives are separate. The current
+Python 3.14 job runs the offline suite, including synthetic sweep and
+walk-forward replays. [Historical CSV comparisons](#numpy-255-compatibility)
+use the frozen inputs locally. The public snapshot collects existing work.
+Its commit dates do not independently establish when the research rules
+were fixed.
+
+### Checks on timing and data integrity
+
+These small counterexamples exercise the accounting and validation rules.
+They use synthetic inputs or copies of the example ledgers.
+
+| Perturbation | Expected result |
+| --- | --- |
+| [A halt first appears on the day a stock falls from 100 to 40](tests/test_backtest_engine.py) | A purchase at the preceding close earns −60%. The halt blocks the next sale. The same timing applies when the purchase is delayed by one close. |
+| [The portfolio loses 99.9% before a 10 bp entry fee](tests/test_backtest_engine.py) | The fee consumes the remaining equity. The run stops before compounding another return. |
+| [A 3-for-1 split is added after the last quote](tests/test_split_basis.py) | All 12 trailing range, volatility and liquidity features are identical. A 2-for-1 split inside the sample gives two-day ATR of 3.5 in that day's units. |
+| [A signal alias points to a future return](tests/test_feature_cache.py) or [a transform pools dates](tests/test_signal_transform_definitions.py) | Reject the feature plan or transform before ranking. |
+| [Both trade and position files report the same incorrect starting weight](tests/test_walk_forward_trade_demo.py) | The first row of the new fold must still agree with the preceding close. The report rejects the edited ledgers. |
+| [An exported row loses a trailing empty cell](tests/test_verify_run.py) or [gains an extra field](tests/test_study_cap_official.py) | Verification fails even if a permissive CSV reader could recover the expected values. |
+
+The [size stability](tests/test_cap_controls.py) and [replication](tests/test_cap_replication_inference.py)
+checks require complete, finite estimates and Holm probabilities in [0, 1].
+The annual coverage flags must be Boolean and agree with the recorded
+counts. A valid record of an incomplete sample still permits the conditional
+diagnostic. It cannot establish formal replication.
 
 ## Data And Universe Filtering
 
@@ -422,8 +444,10 @@ incorrect holdings or trades.
 #### Replay the historical showcase
 
 The repository includes an [older momentum experiment](artifacts/showcase_runs/20260422T162251814870Z-walk-forward-signal-lookback/metadata.json).
-It predates the daily ledgers. Use the bundled TOML to locate inputs on the
-current machine. This example should exit with code 1.
+It predates the daily ledgers. The older showcase and Stage 4 metadata now
+use repository-relative input paths. Their saved numbers are unchanged.
+Use the bundled TOML to locate inputs on the current machine. This example
+should exit with code 1.
 
 ```bash
 ./.venv/bin/alphaforge verify-run \
@@ -3619,7 +3643,9 @@ helps check identity but cannot certify an official index history.
 
 As in the parent study, multiply the holding's dollar value per share
 by the latest eligible issuer share count. Look for observations in
-July–December filed in August–December of the preceding year. The
+July–December filed in August–December of the preceding year. Both lower
+bounds are checked separately. The 1,376 rated securities for 2018 and
+1,381 for 2019 meet both date requirements. The
 [share facts](https://huggingface.co/datasets/DenyTranDFW/edgar_xbrl_companyfacts/blob/e4088db1b10363c29719508935991a851587d17c/EntityCommonStockSharesOutstanding.parquet),
 [filing index](https://huggingface.co/datasets/kapilrao/SEC_filings_1994_2024/tree/6ca91ab8b1817752ad9775f4204886411724fea4/data)
 and [basis exceptions](data/raw/cap_replication/basis.csv) support
