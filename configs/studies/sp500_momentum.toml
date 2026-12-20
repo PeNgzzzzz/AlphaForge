@@ -1,0 +1,69 @@
+# Cross-universe test, specified after seeing DJIA results and inspecting
+# data coverage and size ranks, before computing S&P scores or outcomes.
+# Reuse the 2025 dates. This spends no new independent time holdout.
+[study]
+id = "sp500_momentum_2025_v1"
+parent = "djia_momentum_holdout_2025_v1"
+index = "SP500"
+opening_members = 503
+symbols = 518
+seats = 500
+priority_prefix = "sp500-v1:"
+
+[paths]
+data = "../../artifacts/sp500_inputs/sp500_daily.csv"
+claims = "../../artifacts/sp500_inputs/claim_levels.csv"
+memberships = "../../data/raw/sp500_memberships_2025.csv"
+exits = "../../data/raw/sp500_exits_2025.csv"
+sizes = "../../data/raw/spy_size_ranks_20241231.csv"
+
+# All other names require an unbroken quote series from the first input
+# session. Trim pre-distribution quotes for the two late spin-offs.
+[first_quotes]
+SNDK = "2025-02-13"
+SOLS = "2025-10-30"
+Q = "2025-11-03"
+
+# Use the parent SPY grid, dates, signal, trading rules and training folds.
+# At t require membership at t-1, a real close and as many consecutive
+# closes through t as the longest lookback + 1 (since inception if shorter).
+# Rank eligible securities by ascending SHA256(prefix + provider symbol)
+# then symbol. Keep the first 500 for five equal groups and slot inference.
+# Stop if short. A new entrant needs no membership history beyond the lag.
+# Refit the original rolling rule on these 500. Never trade exit proceeds.
+#
+# For diagnostic labels only, retain each origin cohort. After the last
+# quote convert at the first unquoted session to cash plus the stock leg
+# marked at the successor close, then hold that leg on a total return
+# basis. Use zero interest and zero contingent value. Audit the alternative
+# maximum contingent payout. Report labels that start or end after exit.
+#
+# Use the parent's common, weekly, available, decay, year and state samples.
+# The same four common next-close five-day endpoints and the same 544 tests,
+# blocks, permutations (500 slots), two-sided Holm and 5% threshold apply.
+# Report negative direction and support separately, without promoting other
+# endpoints. Show rolling 20-day secondary checks as in the parent.
+
+[controls]
+draws = 2048
+size_as_of = "2024-12-31"
+filed = "2025-02-27"
+deciles = 10
+matched_counts = [22, 4, 3, 1, 0, 0, 0, 0, 0, 0]
+
+# Only for the four primary comparisons. Transport the original DJIA
+# lookback path to all intermediate panels. Keep the primary refit separate.
+# For each symbol use PCG64([inherited_seed, 9, int(SHA256(symbol), 16)])
+# raw uint64 priorities, one per draw. Pick lowest first without replacement,
+# break ties by symbol. Share across dates, panels and rules, rerank in each.
+# D = DJIA. P = transported S&P core. R = locally refitted S&P core.
+# U = random 30 from P. E = random 30 from P minus DJIA and names missing
+# Dec 31 SPY ranks. M = 30 from E's pool matching DJIA size counts within
+# 1 + floor(10 * (rank - 1) / 503). Size is a security weight proxy only.
+# R-D = (P-U) + (U-E) + (E-M) + (M-D) + (R-P).
+# Show the 5/50/95 percentiles across path means, and paired pointwise
+# 95% intervals on daily differences using the parent primary block starts.
+# No additional significance claims. Check R also with all scoreable names,
+# without Dow names, with maximum contingent cash, and on dates with all
+# t+1 quotes. For unequal counts use floor(n/5) names at each extreme.
+# These checks reuse R's winners. No outcome-dependent filtering or tuning.

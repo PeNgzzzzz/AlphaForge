@@ -3,11 +3,100 @@
 [![CI](https://github.com/PeNgzzzzz/AlphaForge/actions/workflows/ci.yml/badge.svg?event=pull_request)](https://github.com/PeNgzzzzz/AlphaForge/actions/workflows/ci.yml?query=event%3Apull_request)
 [![License](https://img.shields.io/github/license/PeNgzzzzz/AlphaForge)](LICENSE)
 
-AlphaForge is a modular quant research workbench for daily cross-sectional equity research.
+AlphaForge is a Python workbench for daily equity research. Build cross-sectional
+signals, carry one portfolio across walk-forward windows and verify its trades
+by replaying the experiment.
 
-The project is built to be technically conservative, reproducible, and easy to explain. The emphasis is on timing correctness, transparent assumptions, inspectable backtests, and lightweight research tooling rather than exaggerated institutional realism.
+[Install](#installation) · [Research findings](#research-findings) · [Timing assumptions](#timing-and-evaluation-conventions) · [Results](RESULTS.md) · [Benchmark](RESULTS.md#walk-forward-training-replay-benchmark) · [Testing](#testing)
 
-- Representative outputs and charts: [RESULTS.md](RESULTS.md)
+## Quick Start
+
+**AAPL’s rebalance starts in fold 3. Which fold pays for the last buy?**
+
+Fold 4 pays **0.4761 basis points**. The February 27 decision belongs to fold 3.
+The backtest spreads the purchase over three return periods ending March 2,
+3 and 4. The last period belongs to fold 4. Both folds chose the same 20-day
+momentum lookback.
+
+After [installation](#installation), run these two commands from the repository
+root. The [example](configs/alpha_vantage_us_equities_example.toml) uses local
+data for four stocks and SPY. No API key is needed.
+
+```bash
+./.venv/bin/alphaforge walk-forward-signal \
+  --config configs/alpha_vantage_us_equities_example.toml \
+  --parameter lookback --values 5 10 20 --train-periods 40 --test-periods 6 \
+  --artifact-dir artifacts/aapl_walk
+./.venv/bin/alphaforge verify-run --run-dir artifacts/aapl_walk
+```
+
+1. Open `artifacts/aapl_walk/index.html` and select **Trace cross-fold trades**.
+   The first three rows show AAPL. [Reconcile the last buy](RESULTS.md#tracing-a-trade-across-folds)
+   with the portfolio’s **0.9957 bp** of trading costs on March 4.
+2. Look for `Verification: verified` in the terminal. The second command
+   reruns selection and execution, then checks the summary and all eight
+   result tables. Repeating the first command replaces the example outputs.
+
+Over the 60 test days the strategy returned **−1.06%** after costs versus
+**+5.02%** for SPY. The purple markers show changes in the winning lookback.
+All three switch dates had zero turnover. This small sample illustrates how
+execution and accounting work.
+
+![Strategy and SPY net asset values, excess return, relative drawdown, turnover and trading costs across ten test windows](artifacts/showcase_walk_forward_spy.png)
+
+## Research findings
+
+**Rolling momentum trailed both baselines.** Across 1,002 out-of-sample
+trading days in 2021–2024, the strategy earned **+22.81%** after costs,
+versus **+46.50%** for equal weights on the same historical Dow members
+and **+40.33%** for fixed 20-day momentum. The later tests asked whether
+the ranking itself worked and whether training on smaller companies helped.
+
+| Question | Evidence | Reproduce |
+| --- | --- | --- |
+| Did execution timing matter? | In the [60-day example](RESULTS.md#fill-timing-and-reselection), delaying fills added 1.10 percentage points at fixed selections. Selecting again under delayed fills added 5.28 points. The order matters. | [2×2 comparison](#separate-fill-delay-from-reselection) |
+| What drove the four-year gap? | The [monthly turnover budget](RESULTS.md#four-year-return-gap-attribution) reversed rolling momentum’s 7.07-point lead over the fixed rule into a 17.53-point deficit. At 5, 10, 15 and 20 holdings, both rules trailed the [median random portfolio](RESULTS.md#selection-and-concentration-risk) of the same size. | [Baselines](#run-the-frozen-four-year-study) · [Attribution](#attribute-the-four-year-return-gap) · [Random portfolios](#test-selection-at-fixed-portfolio-sizes) |
+| Did stronger momentum predict better returns? | [Five-session Rank IC](RESULTS.md#momentum-signal-diagnostics) averaged −0.0046 for fixed and −0.0077 for rolling momentum. All four primary [block intervals](RESULTS.md#statistical-robustness-of-momentum) included zero, as did the four on the [2025 holdout](RESULTS.md#momentum-on-the-2025-holdout). | [Diagnostics](#diagnose-the-frozen-momentum-signals) · [Inference](#test-the-statistical-robustness-of-momentum) · [Holdout](#validate-momentum-on-the-2025-holdout) |
+| Did the training pool matter? | The [S&P 500 spread](RESULTS.md#momentum-across-stock-universes) moved from +4.87 bp with Dow lookbacks to −17.38 bp after refitting. [Settling exits](RESULTS.md#exit-settlement-and-local-retraining) allowed all three size panels to complete 32 local folds each. | [S&P 500](#compare-momentum-across-stock-universes) · [Size panels](#compare-momentum-across-market-caps) · [Exits](#settle-exits-and-separate-size-from-reselection) |
+| Did the size effect repeat? | Switching both panels from S&P 500 to SmallCap 600 lookbacks changed the industry-matched small-minus-large spread by +35.96 bp in 2025. The [earlier samples](RESULTS.md#size-and-reselection-in-two-earlier-years) gave +6.55 bp in 2018 and −4.16 bp in 2019. Both missed the full-coverage requirement. | [Earlier years](#repeat-the-size-interaction-on-earlier-years) · [Sources](#cross-check-historical-inputs) |
+| Could missing data reverse the finding? | After [three endpoint marks](RESULTS.md#closing-prices-and-independent-returns), the original-close estimate was +1.080 bp. [157 vacant seat-days and nine missing returns](RESULTS.md#vacant-seats-and-missing-returns-together) overlapped once in 344 decisions. The wider assumptions admit either sign. Every admissible 95% interval includes zero. | [Prices](#check-closing-prices-and-returns) · [Vacancies](#attribute-historical-seat-shortfalls) · [Joint check](#cross-vacant-seats-with-missing-returns) |
+
+The portfolio figures include costs. Signal spreads compare the strongest
+and weakest fifths before costs, from the next close through five sessions
+later. The [historical studies](RESULTS.md#four-year-validation) require
+separate market data. The [replay test](#experiment-replay)
+uses two small synthetic experiments that ship with the repository.
+
+## Installation
+
+```bash
+python3.14 -m venv .venv
+source .venv/bin/activate
+python -m pip install --upgrade pip
+python -m pip install -e '.[dev]'
+```
+
+AlphaForge requires **Python 3.14 or newer**. The local version file and
+[PR check](#testing) both select Python 3.14. Only this minor version is tested.
+
+## Reference
+
+| Task | Start here |
+| --- | --- |
+| Run a backtest or a parameter sweep | [CLI examples](#cli-examples) · [Example configs](#bundled-example-configs) |
+| Audit a portfolio | [Daily ledgers](#export-daily-walk-forward-holdings-and-trades) · [Cross-fold trades](#trace-cross-fold-trades) · [Symbol attribution](#trace-returns-to-symbols) |
+| Evaluate a signal | [Parameter stability](#check-parameter-stability) · [Fill timing](#separate-fill-delay-from-reselection) · [Costs](#stress-trading-and-borrow-costs) · [Benchmark risk](#tracking-error-and-information-ratio) |
+| Test momentum across stocks | [2025 holdout](#validate-momentum-on-the-2025-holdout) · [Historical universes](#compare-momentum-across-stock-universes) · [Market cap and industry](#compare-momentum-across-market-caps) · [Exit settlement and retraining](#settle-exits-and-separate-size-from-reselection) |
+| Check the interaction across years | [2018 and 2019 replay](#repeat-the-size-interaction-on-earlier-years) · [Results and coverage](RESULTS.md#size-and-reselection-in-two-earlier-years) |
+| Check historical data sources | [Replay four input cases](#cross-check-historical-inputs) · [Holdings, halts and exit returns](RESULTS.md#historical-source-checks) |
+| Trace three changed lookbacks | [Check closing prices and returns](#check-closing-prices-and-returns) · [MAT, missing outcomes and payments](RESULTS.md#closing-prices-and-independent-returns) |
+| Trace historical vacancies | [Reproduce the vacancy study](#attribute-historical-seat-shortfalls) · [Industry matching, ranks and bounds](RESULTS.md#historical-seat-shortfalls) |
+| Check both data gaps together | [Reproduce the four comparisons](#cross-vacant-seats-with-missing-returns) · [Overlap, price assumptions and joint bounds](RESULTS.md#vacant-seats-and-missing-returns-together) |
+| Evaluate a rolling rule against baselines | [Frozen four-year study](#run-the-frozen-four-year-study) · [Annual results](RESULTS.md#four-year-validation) · [Return gap attribution](#attribute-the-four-year-return-gap) · [Matched random portfolios](#test-selection-at-fixed-portfolio-sizes) |
+| Reproduce a result | [Archive](#archive-experiment-inputs-and-dependencies) · [Verify](#verify-a-saved-experiment) · [Compare runs](#compare-walk-forward-experiments) |
+
+<details>
+<summary>Capabilities, design choices and repository layout</summary>
 
 ## What AlphaForge Covers
 
@@ -44,7 +133,10 @@ The project is built to be technically conservative, reproducible, and easy to e
 
 ### Data and Research
 
-- CSV and Parquet OHLCV loading
+- CSV and Parquet OHLCV loading. The CSV loaders for quotes and dated
+  security data read `symbol` as text. Codes such as `000001`, `1` and `NA`
+  stay distinct. Empty symbols, duplicate headers and inferred row indexes
+  fail validation. Store symbols as text in Parquet as well.
 - Canonical schema validation
 - CSV and Parquet trading calendar loading with canonical date-only session normalization
 - CSV and Parquet benchmark return-series loading with canonical `date` / `benchmark_return` normalization
@@ -100,6 +192,8 @@ The project is built to be technically conservative, reproducible, and easy to e
   close-to-close convention and `next_close` as an extra one-period
   close-to-close delay
 - Daily, weekly, and monthly rebalancing with price-driven weight drift between trades
+- Optional [cash and stock settlement](#settle-exits-and-separate-size-from-reselection)
+  for documented permanent exits in long-only research portfolios
 - Optional `rebalance_stagger_column` plus `rebalance_stagger_count` to rotate
   explicit row-level rebalance cohorts across base rebalance dates
 - Optional `partial_rebalance_fraction` to move each rebalance row only partway
@@ -128,7 +222,7 @@ The project is built to be technically conservative, reproducible, and easy to e
 - Optional explicit `max_trade_weight_column` for row-level execution limits,
   such as externally precomputed volume-aware trade caps
 - Optional `max_participation_rate` plus `participation_notional` to derive
-  trade-weight caps from each symbol's previous observed `close * volume`
+  trade-weight caps from the same symbol's `close * volume` on the preceding portfolio date
 - Optional `min_trade_weight` to clip nonzero per-symbol trade-weight changes
   below a configured minimum execution threshold
 - Optional turnover caps and period turnover budgets with target vs realized execution diagnostics
@@ -209,19 +303,9 @@ The project is built to be technically conservative, reproducible, and easy to e
 └── pyproject.toml
 ```
 
-## Installation
+</details>
 
-```bash
-python3.14 -m venv .venv
-source .venv/bin/activate
-python -m pip install --upgrade pip
-python -m pip install -e '.[dev]'
-```
-
-AlphaForge requires **Python 3.14 or newer**. The local version file and
-[PR check](#testing) both select Python 3.14. Only this minor version is tested.
-
-## Quick Start
+## CLI examples
 
 Validate data and build a research report:
 
@@ -299,6 +383,14 @@ signal and its target before execution limits. A delay or a multi-day execution 
 can carry that signal into another window. The position table shows the
 current delayed target, which may already differ from a pending trade's target.
 
+For current exports the offline report checks the originating close against
+the execution delay, the selected parameter against the winner on that close,
+and the target against the scheduled plan. It recomputes post-return weights
+and checks that each position carries to the next portfolio date, including
+across folds. Older exports without decision fields cannot establish trade
+origins. Use [the replay command](#verify-a-saved-experiment) to compare the
+saved results with a new computation from the inputs.
+
 To reconcile a date, sum `position_return_contribution` for gross return.
 Sum `trading_cost` across trades and `borrow_cost_contribution` across positions
 for total cost. Subtract it once to obtain `net_return`. See the
@@ -372,6 +464,23 @@ Older bundles without the daily ledger must be regenerated.
 When the source includes candidate scores, the combined report also saves
 both [parameter stability tables](#check-parameter-stability).
 
+#### Trace cross-fold trades
+
+Open `index.html#cross-fold-trades` in the [four-stock example](#quick-start)
+or a combined report. The table groups executed weight changes by decision
+close and symbol. It shows the entire group if any trade reaches a later
+test window. Highlighted rows cross the boundary. Read **3 → 4** as a
+decision from fold 3 whose return, turnover and trading cost enter fold 4.
+The date is the end of a close-to-close return interval. Weight changes are
+in percentage points of the portfolio and costs are in basis points.
+
+When attaching an existing run, AlphaForge checks the recorded decision
+close against the last scheduled target for that symbol. It checks the
+decision fold against the trading calendar, including closes on window
+boundaries. A run with no cross-fold trades or older ledgers without
+decision dates and folds omits the link and table. The [worked example](RESULTS.md#tracing-a-trade-across-folds)
+shows how to repeat the checks in the CSVs.
+
 #### Compare performance by fold
 
 Open `index.html#fold-performance` in either report. **Performance by fold**
@@ -434,6 +543,14 @@ parameter. Each replay starts in cash at the same test boundary and keeps
 its own holdings, pending executions and turnover budget. This adds at most
 one test run per candidate. If a candidate wins every fold, its fixed path
 is the switching path and the engine reuses those results.
+
+Training windows that need history from the first session share one replay
+per candidate through the last training close. Each window scores only its
+own dates and masks forward returns that mature after its cutoff. The run
+keeps only dates, net returns and turnover for reuse. Daily strategies with
+a bounded warm-up still replay each window from its own start. Training
+holdings never carry into the test portfolio. See the
+[timings and exact-result checks](RESULTS.md#walk-forward-training-replay-benchmark).
 
 When attaching a run, the report rebuilds the summary from
 `candidate_folds.csv`. It checks the full candidate grid, training winners,
@@ -530,6 +647,1003 @@ in Python, use `compute_oos_cost_sensitivity(daily, shocks=CostShocks(2, 3, 252)
 from `alphaforge.analytics`. Provide one row per test day in increasing
 order with timezone-naive dates. Intraday observations would overcount
 daily borrowing charges and invalidate the annualization.
+
+### Separate fill delay from reselection
+
+**How much of the 6.38 percentage point gap comes from waiting one more
+close?** With the Quick Start lookbacks fixed, the return rose by
+**1.10 percentage points**. With lookbacks chosen under `next_close`, it
+rose by **4.88 points**. The [four portfolios and trade example](RESULTS.md#fill-timing-and-reselection)
+show why the answer depends on the training rule.
+
+Run the [study](scripts/study_fill_timing.py) from the repository root after
+[installation](#installation). Omit `--artifact-dir` for terminal output only,
+or choose a new or empty directory to save the evidence.
+
+```bash
+./.venv/bin/python scripts/study_fill_timing.py --artifact-dir artifacts/fill_timing
+```
+
+The script uses the same US equities, SPY, 5/10/20-day lookbacks and
+40-day training / 6-day test windows as the Quick Start. It selects by
+training cumulative net return. Each **row** fixes the lookbacks chosen in
+training and replays the entire portfolio twice. Each **column** fixes the
+out-of-sample (OOS) execution rule and compares the two selection histories.
+Each path starts from cash and carries its own positions, pending trades
+and monthly turnover budget across the ten windows.
+
+With `signal_delay = 1`, a target computed at close `t` can first earn the
+return from `t` to `t+1` under `close`. This assumes execution at the same
+close used to compute the signal. If the signal arrives after that close,
+`next_close` first allows the return from `t+1` to `t+2`. Weekly scheduling
+and trading limits still apply. Ledger dates mark the end of each interval.
+
+| Output | What to check |
+| --- | --- |
+| `report.txt`, `results.csv` | The 2×2 table and four full-period summaries. |
+| `effects.csv` | Four conditional differences, their interaction and the joint change. Multiply decimal `return_delta` by 100 for percentage points. |
+| `training_scores.csv` | One row per training rule, fold and candidate. Check `selected` against `train_selection_score`. |
+| `fold_results.csv`, `oos_daily.csv`, `oos_positions.csv`, `oos_trades.csv` | Filter by **both** `training_fill_timing` and `oos_fill_timing` before reconciling a path. |
+| `metadata.json` | Base configuration and fingerprints, script hash, timing overrides, training settings and additional table counts. |
+
+Add `--selection-metric mean_ic` as a control. IC depends on signals and
+completed labels, so changing training fills should leave both rows identical.
+The script also accepts `sharpe_ratio`. To use another configuration, call
+[`run_fill_timing_study`](src/alphaforge/cli/walk_forward_timing.py) with the
+usual walk-forward settings. The study is a standalone sensitivity analysis.
+Reproduce it with the script. `verify-run` handles ordinary saved experiments.
+
+### Run the frozen four-year study
+
+The [protocol](configs/studies/djia_walk_forward.toml) fixes the universe
+rules, windows, score, candidate order, costs and primary comparisons.
+The [lock](configs/studies/djia_walk_forward.lock.json) records the SHA-256
+of that file, the [membership history](data/raw/djia_memberships_2020_2024.csv),
+both prepared inputs and the original upstream snapshot. The [runner](scripts/study_multiyear.py)
+checks the protocol and inputs before computing any portfolio results.
+
+After [installation](#installation), use a local copy of
+[`prices.parquet` from sp500-data](https://github.com/Johnbrick123/sp500-data/releases/tag/data).
+The large price files stay outside Git. From the repository root, download
+only if you do not already have the snapshot.
+
+```bash
+mkdir -p artifacts/multiyear_inputs
+snapshot=artifacts/multiyear_inputs/prices.parquet
+test -f "$snapshot" || curl -fL --retry 2 \
+  https://github.com/Johnbrick123/sp500-data/releases/download/data/prices.parquet \
+  -o "$snapshot"
+./.venv/bin/python scripts/study_multiyear.py --prices "$snapshot" --prepare-only
+./.venv/bin/python scripts/study_multiyear.py --prices "$snapshot" \
+  --artifact-dir artifacts/djia_multiyear
+```
+
+The first Python command validates the full date and symbol grid and
+prepares `djia_daily.csv` and `spy_returns.csv` under `artifacts/multiyear_inputs/`.
+The second runs all five portfolios in a new or empty output directory.
+Once both CSVs exist, omit `--prices` for an offline rerun. That mode still
+checks the CSVs and leaves the observed Parquet hash empty.
+
+The [upstream release](https://github.com/Johnbrick123/sp500-data) changes
+over time. A new snapshot is usable only if the prepared study inputs
+still match byte for byte. The runner leaves existing CSVs untouched.
+If the slice changes, recover the original snapshot or both locked CSVs.
+Keep revisions in a separate study with a new identifier and lock.
+
+Each 40-session training window selects 5-, 10- or 20-day momentum by
+cumulative net return, breaking ties in that order. Test windows span six
+sessions. The [baseline runner](src/alphaforge/cli/walk_forward_baselines.py)
+also holds each lookback fixed for the entire test and targets equal
+weights across all eligible names. All five portfolios use `next_close`,
+weekly rebalancing, the same execution limits and separate inventories.
+The [results](RESULTS.md#four-year-validation) cover the data sources,
+membership changes, omitted tail, fees and limitations.
+
+| Output | What to check |
+| --- | --- |
+| `report.txt`, `comparison.png` | Return gaps and drawdowns against the two preselected baselines. |
+| `results.csv`, `yearly.csv` | All five portfolios over the full period and by calendar year. |
+| `training_scores.csv`, `fold_results.csv` | Join on `fold_index` to check every candidate against its training cutoff and winner. |
+| `universe.csv` | Effective membership, lagged filter date and eligibility, including former members. |
+| `oos_daily.csv`, `oos_positions.csv`, `oos_trades.csv` | Filter by `portfolio` before reconciling NAV, turnover, decisions and charges. Equal weights have no lookback. |
+| `metadata.json` | Protocol, lock, observed snapshot and script hashes, input and package fingerprints, environment and table counts. |
+
+Use this script to reproduce the standalone study. The ordinary
+`verify-run` command handles saved sweeps and single walk-forward runs.
+
+### Attribute the four-year return gap
+
+**How much did changing the lookback help?** Rolling momentum beat fixed
+20-day momentum by **7.07 percentage points** with the monthly turnover
+budget off. With the original monthly budget it trailed by **17.53 points**.
+The [ten paths and NKE example](RESULTS.md#four-year-return-gap-attribution)
+show how different holdings produced that reversal.
+
+Use the [prepared inputs](#run-the-frozen-four-year-study) and a new or
+empty output directory. The original study output directory can stay in place.
+
+```bash
+./.venv/bin/python scripts/study_return_gap.py --artifact-dir artifacts/djia_return_gap
+```
+
+Alternatively pass `--prices artifacts/multiyear_inputs/prices.parquet`
+to prepare and check the same locked slice. The [runner](scripts/study_return_gap.py)
+trains once under the frozen rules. It checks the original lock, 167
+decisions and three daily paths against the [saved hashes](configs/studies/djia_gap_reference.json).
+Any mismatch stops publication. The alternative executions never feed
+back into training.
+
+The [replay](src/alphaforge/cli/walk_forward_gap.py) crosses five portfolios
+with two out-of-sample budget settings. `pool_equal` holds the eligible pool
+at equal target weights. `fixed_equal` and `fixed_score` target the two
+highest-ranked stocks using the fixed 20-day lookback. `rolling_equal` and
+`rolling_score` use the original sequence of winning lookbacks. For each
+pair, `equal` splits weight evenly between the two and `score` uses the
+original score weights. `monthly` retains the 2.0 monthly turnover limit.
+`off` removes only that limit. Both retain the 1.0 daily cap, costs,
+weekly schedule, three-session execution and `next_close` timing.
+
+| Output | What to check |
+| --- | --- |
+| `report.txt`, `return_gap.png`, `results.csv` | Net returns, turnover, effective number of holdings and budget effects. |
+| `decisions.csv`, `metadata.json` | Training cutoffs, winners, fingerprints, baseline checks and out-of-sample overrides. |
+| `effects.csv` | Select `period == "full"` and `component == True` for the five additive rows. Multiply decimal contributions by 100 for percentage points. |
+| `symbol_effects.csv` | Sum one effect across symbols to recover its full-period value. |
+| `oos_daily.csv`, `oos_positions.csv`, `oos_trades.csv` | Filter by **both** `portfolio` and `budget` to trace one continuous path. |
+
+The [attribution](src/alphaforge/analytics/return_gap.py) uses each
+portfolio's own prior net wealth. Calendar-year rows contribute to the
+full gap in units of initial capital. Only rows marked `component` are
+additive within a period. The remaining rows show conditional comparisons
+and totals. The experiment diagnoses one historical sample.
+
+### Test selection at fixed portfolio sizes
+
+[Compare momentum with random stocks](RESULTS.md#selection-and-concentration-risk)
+at **2, 5, 10, 15, 20 and 30 names**. The [protocol](configs/studies/djia_breadth.toml)
+and [lock](configs/studies/djia_breadth.lock.json) fix the sizes, two random
+controls, seed and permutations. They also link back to the earlier
+[study and inputs](#run-the-frozen-four-year-study). This is a diagnostic
+on that same sample. The original top-two strategy stays frozen.
+
+Run from the repository root with the prepared price and benchmark CSVs.
+Use a new or empty directory. No earlier results directory is required.
+
+```bash
+./.venv/bin/python scripts/study_breadth.py --artifact-dir artifacts/djia_breadth
+```
+
+Alternatively add `--prices artifacts/multiyear_inputs/prices.parquet` to
+verify the original price slice. The [runner](scripts/study_breadth.py)
+accepts no overrides for the seed, number of draws or portfolio sizes.
+
+1. [Train once](src/alphaforge/cli/breadth_targets.py) under the original
+   score weights, monthly budget and top-two rule. Reuse the same 167 winners
+   and the fixed 20-day reference. Change only the out-of-sample targets.
+2. For each size, compare equal-weight momentum with random names at the
+   same weights. Repeat with the original capped score formula, keeping
+   the exact vector of rank weights when randomizing the names.
+3. [Draw without replacement](src/alphaforge/portfolio/breadth.py) from
+   the lagged decision-date pool. `weekly` redraws on every scheduled
+   decision. `persistent` applies one random mapping to membership slots
+   throughout each draw, retaining target overlap while members stay the same.
+4. [Replay each book](src/alphaforge/backtest/breadth.py) from cash with
+   `next_close`, weekly trading, three-session plans, the original daily
+   and monthly turnover limits and 3 bp per unit of realized turnover.
+   The [workflow](src/alphaforge/cli/walk_forward_breadth.py) checks five
+   original paths and two random examples against the regular daily engine.
+5. [Compare compounded net returns](src/alphaforge/analytics/breadth.py),
+   volatility, drawdown and realized concentration. The random distributions
+   describe alternative portfolios on one price history.
+
+| Output | What to inspect |
+| --- | --- |
+| `report.txt`, `breadth.png` | Matched return gaps, empirical ranks and risk across sizes. |
+| `results.csv`, `yearly.csv` | Full-period statistics and calendar-year returns. Multiply `ranking_gap` and `random_gap_to_pool` by 100 for percentage points. |
+| `momentum.csv`, `draws.csv` | All 24 ranked books and 2,048 draws in each of 48 comparisons. Pair controls by `draw` within one policy. |
+| `targets.csv`, `oos_daily.csv` | All ranked books (`draw = -1`) and the preselected first draw (`draw = 0`) of each control. Filter by `rule`, `weighting`, `holdings` and `control`. |
+| `decisions.csv`, `metadata.json` | Training cutoffs, winners, protocol and input hashes, permutation checks and engine comparisons. |
+
+The [worked check](RESULTS.md#recheck-the-breadth-results) reconstructs
+the two-stock gap and checks paired risks from the exported tables.
+
+### Diagnose the frozen momentum signals
+
+[How well did the ranks predict returns?](RESULTS.md#momentum-signal-diagnostics)
+The [diagnostic protocol](configs/studies/djia_momentum_diagnostics.toml)
+uses the [same four-year inputs](#run-the-frozen-four-year-study).
+From the repository root, choose a new or empty directory.
+
+```bash
+./.venv/bin/python scripts/study_momentum_diagnostics.py \
+  --artifact-dir artifacts/djia_momentum_diagnostics
+```
+
+The [runner](scripts/study_momentum_diagnostics.py) accepts the prepared
+CSVs offline or `--prices artifacts/multiyear_inputs/prices.parquet`.
+The [lock](configs/studies/djia_momentum_diagnostics.lock.json) links to the
+original study through its [reference](configs/studies/djia_gap_reference.json).
+It also pins the fixed and rolling rankings from the 207 weekly decisions.
+No prior results directory is required.
+
+1. [Recover all 167 winners](src/alphaforge/cli/breadth_targets.py) under
+   the original net-return objective, execution limits and costs.
+   [Check the ranks](src/alphaforge/cli/momentum_panel.py) against the weekly
+   records before building outcomes. Keep all three fixed lookbacks and
+   the rolling winner. Each day uses the 30 eligible names at the decision close.
+2. [Measure returns](src/alphaforge/cli/momentum_diagnostics.py) over 1, 3,
+   5, 10 and 20 sessions. For a score at close `t`, `delay=1` starts at
+   `t+1` (`next_close`). The primary comparison uses five sessions and the
+   fixed 20-day and rolling rules. `delay=0` measures the immediate response.
+3. [Compute daily Spearman correlations and five equal groups](src/alphaforge/analytics/momentum_diagnostics.py).
+   Compare stale scores with subsequent one-day returns and with refreshed
+   scores of the same lookback. Split results by prior SPY trend and
+   volatility. The original training diagnostics and portfolio rules stay frozen.
+
+| Output | What to inspect |
+| --- | --- |
+| `report.txt`, `momentum_diagnostics.png` | Horizon, quintile, age, market and year comparisons. |
+| `results.csv` | Filter by `rule`, `delay`, `horizon` and `sample`. Use `common` for 982 matched origins, `weekly` for the 203 scheduled origins within them, or `available` for the full history of each label. |
+| `calendar.csv`, `decisions.csv`, `metadata.json` | Decision date, test date, eligibility of the date for each sample, SPY cutoff, training choices and hashes. |
+| `scores.csv`, `labels.csv` | Join on `decision_date` and `symbol` after selecting a rule. Column `d1_h5` is the return from close `t+1` to `t+6`. Blank tail labels would extend past the final test close. |
+| `daily.csv` | Per-date IC, group means, spreads, label bounds and rank persistence for one-day outcomes. |
+| `decay.csv`, `regimes.csv`, `yearly.csv` | Age 0–20 on matched origins, plus four SPY states and test years at `delay=1`. |
+
+Group returns are gross, overlapping observations. Multiply spreads by
+10,000 for basis points. The [worked check](RESULTS.md#recheck-the-signal-diagnostics)
+rebuilds the five-day diagnostics from individual scores and outcomes.
+
+### Test the statistical robustness of momentum
+
+[How strong is the evidence for a negative relationship?](RESULTS.md#statistical-robustness-of-momentum)
+This follow-up uses the [frozen inputs](#run-the-frozen-four-year-study)
+and the [same signal diagnostics](#diagnose-the-frozen-momentum-signals).
+From the repository root, choose a new or empty directory.
+
+```bash
+./.venv/bin/python scripts/study_momentum_inference.py \
+  --artifact-dir artifacts/djia_momentum_inference
+```
+
+The [runner](scripts/study_momentum_inference.py) uses the prepared
+CSVs offline. Add `--prices artifacts/multiyear_inputs/prices.parquet`
+to verify the original slice. It rebuilds the parent study and checks
+eight tables against the [lock](configs/studies/djia_momentum_inference.lock.json).
+It needs no previous results directory and accepts no statistical overrides.
+
+- The [protocol](configs/studies/djia_momentum_inference.toml) fixes the
+  two-sided tests, 5% threshold, seeds, block lengths and comparison family
+  before resampling. The historical estimates were already known.
+- [Map the earlier comparisons](src/alphaforge/cli/momentum_hypotheses.py)
+  to 704 distinct tests of mean Rank IC and gross Q5−Q1. Keep the original
+  four five-day estimates in the full family.
+- [Resample daily observations](src/alphaforge/analytics/resampling.py)
+  99,999 times with circular blocks of 40 sessions. Use 20 and 60 sessions
+  for sensitivity. The separate permutation test reassigns entire stock
+  histories using one mapping of the 30 eligible slots per draw.
+- [Check the random streams and adjust p-values](src/alphaforge/cli/momentum_inference.py)
+  across all 704 tests for each method. The main assessment uses Holm
+  with 40-session blocks. Benjamini–Hochberg (BH) is exploratory.
+
+| Output | How to read it |
+| --- | --- |
+| `report.txt`, `momentum_inference.png` | Primary estimates, pointwise intervals and counts before and after correction. |
+| `results.csv` | Start with `primary == True`. For each test, `boot_` refers to the primary bootstrap and `perm_` to the permutation null. Spreads are decimal returns. |
+| `blocks.csv` | Join to `results.csv` on `test_id` for the three block lengths. Check valid and empty draws. `support_min` and `support_max` bound all possible means on uninterrupted spans. |
+| `families.csv` | Rejection counts by method before and after each correction. |
+| `aliases.csv` | Maps each metric and one-based data row of the original four summary tables to a test. |
+| `primary_draws.csv` | Paired bootstrap means and permutation statistics for all four primary estimates. |
+| `calendar.csv`, `slots.csv`, `metadata.json` | Inspect sample membership, date-to-symbol assignments, parent checks, stream hashes and runtime. |
+
+The [worked example](RESULTS.md#recheck-the-inference-results) reproduces
+the p-values from saved draws and applies Holm and BH to the full family.
+
+### Validate momentum on the 2025 holdout
+
+[Compare the two periods](RESULTS.md#momentum-on-the-2025-holdout) using
+the unused trading dates between the four-year study and the bundled
+Alpha Vantage example. Start with the local Parquet snapshot from
+[the four-year study](#run-the-frozen-four-year-study). No previous
+results directory is required.
+
+```bash
+./.venv/bin/python scripts/study_momentum_holdout.py \
+  --prices artifacts/multiyear_inputs/prices.parquet \
+  --artifact-dir artifacts/djia_momentum_holdout
+```
+
+The [runner](scripts/study_momentum_holdout.py) checks the [protocol](configs/studies/djia_momentum_holdout.toml),
+[historical DJIA roster](data/raw/djia_memberships_2025.csv),
+[earlier estimates](configs/studies/djia_momentum_prior.csv) and prepared
+inputs against the [pre-outcome lock](configs/studies/djia_momentum_holdout.lock.json).
+The upstream file changes. A different vintage must reproduce the exact
+prepared slice. Once `artifacts/holdout_inputs/` contains both verified CSVs,
+omit `--prices` and choose a new or empty output directory for offline replay.
+The date boundaries, universe and statistical settings have no CLI overrides.
+
+- [Isolate the calendar](src/alphaforge/cli/momentum_holdout.py) from
+  January 2 through December 5, 2025, including the first SPY close and
+  40 training days. Refit on each training window using the frozen rules.
+  The [replay reference](configs/studies/djia_momentum_holdout_reference.json)
+  records the resulting 32 selections, weekly ranks and diagnostic table
+  hashes separately from the original sample lock.
+- Start with `comparison.csv`. Pair all 40 common next-close estimates by
+  rule, delay, horizon and metric. Columns ending in `_prior` refer to
+  2021–2024. Use `role == "primary"` for the four five-day tests.
+  `negative_repeat` requires both estimates below zero.
+  `negative_supported` also requires a holdout Holm p-value at most 0.05
+  for the 40-session bootstrap. Spreads are decimal returns.
+- Inspect `decisions.csv`, `calendar.csv`, `scores.csv`, `labels.csv` and
+  `daily.csv` to trace each estimate. The four diagnostic tables are
+  `diagnostics.csv`, `decay.csv`, `regimes.csv` and `yearly.csv`.
+  In `aliases.csv`, source `results` points to `diagnostics.csv`.
+- The [inference outputs](#test-the-statistical-robustness-of-momentum)
+  retain all 544 distinct holdout tests in `results.csv`. The one-year
+  sample makes each annual row identical to its matched counterpart.
+  See [the independent checks](RESULTS.md#recheck-the-holdout) and
+  `momentum_holdout.png` for the side-by-side comparison.
+
+### Compare momentum across stock universes
+
+Use the [same price snapshot](#run-the-frozen-four-year-study) to replay
+the DJIA and historical S&P 500 on the same 2025 sessions. This is a
+cross-universe comparison on previously studied dates. No earlier results
+directory is required.
+
+```bash
+./.venv/bin/python scripts/study_sp500_momentum.py \
+  --prices artifacts/multiyear_inputs/prices.parquet \
+  --artifact-dir artifacts/sp500_momentum
+```
+
+The [runner](scripts/study_sp500_momentum.py) checks the
+[protocol](configs/studies/sp500_momentum.toml), the
+[input and simulation lock](configs/studies/sp500_momentum.lock.json)
+and the [replay reference](configs/studies/sp500_momentum_reference.json).
+It verifies the earlier study and the four prepared files across
+`artifacts/holdout_inputs/` and `artifacts/sp500_inputs/`. A revised
+snapshot must reproduce those files exactly. For offline replay, omit
+`--prices` once the verified slices exist. Each run needs a new or empty
+output directory. The 500-slot permutation tables use several GB of RAM
+during construction.
+
+- Read [the results and source notes](RESULTS.md#momentum-across-stock-universes)
+  alongside `sp500_momentum.png`. Start with the four primary rows of
+  `comparison.csv`. The columns `djia` and `sp500` are means for the two
+  pools. Inference columns refer to the S&P sample. The full family of 544
+  tests and its [diagnostic and inference tables](#validate-momentum-on-the-2025-holdout)
+  remain available. Spreads in the CSV files are decimal returns.
+- Audit the [historical membership events](data/raw/sp500_memberships_2025.csv)
+  in `coverage.csv`. Membership lags one session. The
+  [selection logic](src/alphaforge/cli/momentum_universe.py) keeps 500
+  securities by a fixed, price-independent priority for equal quintiles.
+  `panels.csv` also reports all eligible names and the result without Dow
+  stocks. [Acquisition terms](data/raw/sp500_exits_2025.csv) produce
+  [separate label values](src/alphaforge/data/exit_claims.py). Check
+  `exit_exposure.csv` for missing start and end quotes in each cohort.
+  `metadata.json` records a separate check of a backdated Lennar
+  distribution. Publication stops if masking its affected early scores
+  changes any training target or if Lennar could have been held.
+- Compare `djia_decisions.csv`, `decisions.csv` and `candidates.csv` to
+  trace the rolling choices. The [paired comparisons](src/alphaforge/cli/momentum_comparison.py)
+  keep the Dow lookback path through the stock-pool changes, then refit on
+  S&P stocks. `effects.csv` gives the five differences and their sum,
+  each with a paired 40-session block interval. `panel_daily.csv` retains
+  the 172 aligned observations for each primary metric.
+- The [sampling code](src/alphaforge/analytics/universe_controls.py)
+  uses one set of persistent priorities across panels and rules. The
+  [historical SPY ranks](data/raw/spy_size_ranks_20241231.csv) enter only
+  the size controls. Inspect `control_draws.csv` for the 2,048 path means
+  per rule and control. [Recheck the paired estimates](RESULTS.md#recheck-the-cross-universe-comparison)
+  from these outputs.
+
+### Compare momentum across market caps
+
+[Read the evidence](RESULTS.md#momentum-across-market-caps) or open the
+[paired estimates](artifacts/showcase_cap_momentum.png). The
+[study](scripts/study_cap_momentum.py) reuses the 2025 dates, trading
+rules and inference settings from the [S&P 500 replay](#compare-momentum-across-stock-universes).
+It adds historical [MidCap 400](data/raw/sp400_memberships_2025.csv) and
+[SmallCap 600](data/raw/sp600_memberships_2025.csv) rosters. The
+[protocol](configs/studies/cap_momentum.toml) specifies the direction,
+sample, industry quotas and stability criterion before evaluating the new signals.
+
+For a first run, obtain the [parent price snapshot](#run-the-frozen-four-year-study)
+and the [pinned US stock price file](https://huggingface.co/datasets/defeatbeta/yahoo-finance-data/tree/27903a4981c9b3d7d339b186f0a5e051a14ad4b1/data/US).
+The latter supplies only the [listed exceptions](data/raw/sp1000_supplements_2025.csv).
+The commands below assume the parent snapshot is in place. The
+[preparation script](scripts/prepare_cap_inputs.py) can build its slices
+directly. No prior results directory is required.
+
+```bash
+mkdir -p artifacts/cap_inputs
+alternate=artifacts/cap_inputs/stock_prices.parquet
+test -f "$alternate" || curl -fL --retry 3 \
+  https://huggingface.co/datasets/defeatbeta/yahoo-finance-data/resolve/27903a4981c9b3d7d339b186f0a5e051a14ad4b1/data/US/stock_prices.parquet \
+  -o "$alternate"
+./.venv/bin/python scripts/prepare_cap_inputs.py \
+  --prices artifacts/multiyear_inputs/prices.parquet \
+  --fetch --supplement "$alternate"
+./.venv/bin/python scripts/study_cap_momentum.py \
+  --artifact-dir artifacts/cap_momentum
+```
+
+Only `--fetch` enables the batched [DoltHub](https://www.dolthub.com/repositories/post-no-preference/stocks)
+queries through `curl`. They can take tens of minutes. Keep the four
+verified CSV slices in `artifacts/cap_inputs/raw/` locally because public
+archives can change or expire. With those and the prepared parent inputs
+in place, run the preparation script without arguments to rebuild offline.
+The [input lock](configs/studies/cap_momentum.lock.json) checks the
+slices and derived files. The [replay reference](configs/studies/cap_momentum_reference.json)
+checks scores, decisions and paired results. Each study run needs a new
+or empty directory and several GB of RAM. Price archives and full runs
+stay outside Git.
+
+- Start with `contrasts.csv` and `stability.csv`. Every difference is the
+  smaller group's estimate minus the larger group's estimate. The 36
+  comparisons share one Holm correction at the primary 40-session block
+  length. `paired_blocks.csv` includes 20 and 60 sessions as sensitivity checks.
+- `results.csv` keeps three separate 544-test families. Read
+  `rolling_source` with `index_name`. All full-period rolling series in
+  this run [carry over](src/alphaforge/cli/momentum_cap.py) the S&P 500
+  lookback and rank each group's own stocks. CSV spreads are decimal
+  returns, before trading costs.
+- [Local training](src/alphaforge/cli/cap_training.py) hits missing
+  prices at the exits of X and TGI. Only 13 of 32 MidCap folds and 17
+  SmallCap folds have full local comparisons. `local_decisions.csv`
+  and `candidates.csv` retain those prefixes. `training_audit.csv`
+  records the first failure per candidate. `decisions.csv` shows the
+  path actually used in the full series. Missing local refits stay
+  unavailable in this original run. The [settlement study](#settle-exits-and-separate-size-from-reselection)
+  completes the interrupted folds in a separate directory.
+- Audit [opening disclosures](data/raw/sp1500_classification_20241231.csv),
+  `classifications.csv`, `industry_counts.csv` and the
+  [matching logic](src/alphaforge/analytics/cap_controls.py).
+  `panel_daily.csv` contains one mean per date, rule, metric and panel.
+  `control_draws.csv` keeps the 2,048 individual path means per sampled
+  panel. These paths share trading dates.
+- Follow corporate actions through [quote conventions](configs/studies/cap_prices.toml),
+  [cash corrections](data/raw/sp1000_cash_2025.csv),
+  [exit terms](data/raw/sp1000_exits_2025.csv), `input_audit.csv`,
+  `coverage.csv` and `exit_exposure.csv`. Acquisition values enter only
+  the forward labels. [Recheck the comparisons](RESULTS.md#recheck-the-size-comparison)
+  from the output files.
+
+### Settle exits and separate size from reselection
+
+[Results and checks](RESULTS.md#exit-settlement-and-local-retraining) ·
+[Paired estimates](artifacts/showcase_cap_settlement.png) ·
+[Protocol](configs/studies/cap_settlement.toml) ·
+[Replay reference](configs/studies/cap_settlement_reference.json)
+
+The [settlement study](scripts/study_cap_settlement.py) completes all
+32 local training folds in each of the MidCap 400 and SmallCap 600.
+It reruns the [original comparison](#compare-momentum-across-market-caps)
+from the same inputs and verifies its 13 and 17 complete local folds,
+all forward labels and all 36 paired tests. Keep the four raw CSVs in
+`artifacts/cap_inputs/raw/` for dollar prices. With the prepared parent
+inputs, both commands run offline. Use a fresh output directory.
+
+```bash
+./.venv/bin/python scripts/prepare_cap_inputs.py
+./.venv/bin/python scripts/study_cap_settlement.py \
+  --artifact-dir artifacts/cap_settlement
+```
+
+**Accounting.** The Python backtest, order and position-ledger APIs
+accept an optional `settlements` DataFrame for long-only books. Supply
+`raw_close` in original dollars alongside the return series, plus
+[terms](data/raw/sp1000_exits_2025.csv) with one row per exiting
+`symbol`, `first_unquoted`, `cash`, `shares` and `successor` (blank for
+cash only). The portfolio calendar must cover the event. An index
+removal alone triggers no settlement. Without terms the original price
+requirements still apply.
+
+On the first unquoted session, keep only trades already due at the
+last real close. [Settle](src/alphaforge/backtest/settlements.py)
+the resulting position, including any nonzero residual. Cancel the old
+symbol's pending plan and count later nonzero signals that can no longer
+fill. The conversion consumes no turnover. Any subsequent sale of
+delivered shares uses the usual execution limits and costs. The
+[training replay](src/alphaforge/cli/settled_training.py) adds outside
+successor quotes only after computing targets. Diagnostic marks stay
+in the label layer.
+
+**Read the run.** Start with `report.txt` and `cap_settlement.png`.
+
+- `terms.csv` shows dollars and settlement ratios. `settlements.csv`
+  includes zero-exposure events. `inventory.csv` keeps active rows and
+  event rows. `training_daily.csv` covers the six local candidate paths.
+  `parent_training_audit.csv` describes the earlier interruptions.
+- `fold_comparison.csv`, `candidates.csv` and `decisions.csv` show the
+  lookback choices and scores. In `results.csv`, `rolling_source`
+  equals the evaluated index. Each index retains a 544-test family.
+  The pools choose independently. Neighboring 40-session windows overlap
+  by 34 sessions.
+- In `panel_daily.csv`, `rolling`, `sp400` and `sp600` apply one index's
+  chosen lookback to every panel on a given date. `fixed_20` stays fixed.
+  `matrix.csv` crosses each matched evaluation pool with each training
+  pool. `attribution_daily.csv` and `attribution.csv` separate the
+  common-path gap from reselection and show both orders of change.
+- `contrasts.csv` contains 54 new paired tests at the primary 40-session
+  block length. `paired_blocks.csv` adds the 20- and 60-session checks.
+  `stability.csv` evaluates the two additional shared paths. The
+  `parent_` comparison tables retain the earlier 36-test family. Spreads
+  in CSVs are gross decimal returns. The report and chart use basis points.
+
+### Repeat the size interaction on earlier years
+
+[Evidence and limitations](RESULTS.md#size-and-reselection-in-two-earlier-years) ·
+[Chart](artifacts/showcase_cap_replication.png) ·
+[Study rules](configs/studies/cap_replication.toml) ·
+[Missing data rules](configs/studies/cap_replication_support.toml) ·
+[Input lock](configs/studies/cap_replication.lock.json)
+
+The [runner](scripts/study_cap_replication.py) rebuilds the S&P 500,
+MidCap 400 and SmallCap 600 panels in **2018 and 2019**. Each pool
+starts fresh each year and selects 32 lookbacks from the same three
+candidates. The joint estimate gives each year half the weight. The
+[2025 comparison](configs/studies/cap_replication_discovery.csv) is
+checked against its previous digest and kept out of the estimate.
+
+**Data.** The [input specification](configs/studies/cap_replication_inputs.toml)
+lists versions, SHA-256 digests and the two chart URLs. Under the
+applicable provider terms, place the following files in
+`artifacts/cap_replication_inputs/archives/` or another local directory.
+The repository includes the [historical transcriptions](data/raw/cap_replication/).
+The raw quote files and their projections stay local.
+
+| Local name | Source |
+| --- | --- |
+| `daily.zip` | [Historical daily security file, version 1](https://www.kaggle.com/datasets/meliodaz/crsp-with-mkt-ret-68-24/versions/1) |
+| `alternate.zip` | [Stock Market Dataset, version 2](https://www.kaggle.com/datasets/jacksoncrow/stock-market-dataset/versions/2) for SNCR and SMCI |
+| `MDXG.json` and `TTSH.json` | Yahoo Finance daily chart replies for the exact `MDXG` and `TTS` windows in the input specification |
+
+The [preparation step](scripts/prepare_cap_replication.py) streams the
+daily archive, retains supplemental overlaps and verifies both
+projected files. Skip it when both locked projections already exist.
+Neither command downloads data. Use a new or empty result directory.
+
+```bash
+./.venv/bin/python scripts/prepare_cap_replication.py \
+  --archives artifacts/cap_replication_inputs/archives
+./.venv/bin/python scripts/study_cap_replication.py \
+  --artifact-dir artifacts/cap_replication
+```
+
+**Read the run.** Begin with `report.txt` and `support.csv`. Both
+years had vacancies. This prevents a formal full-seat replication.
+The runner inherits the DJIA study settings. The market and SPY
+series come from this study's `market.csv`, and the opening roster
+and changes come from `data/raw/cap_replication/`. No DJIA price
+cache is needed.
+The auxiliary analysis preserves every decision, ranks only names with
+observable endpoints in the evaluation step and reports every omission.
+No missing price is filled. Revisions that change input or
+[output digests](configs/studies/cap_replication_reference.json) stop the replay.
+
+- `coverage.csv`, `gap_checks.csv`, `missing_endpoints.csv` and
+  `sensitivity.csv` distinguish eligibility, trading exposure and
+  missing labels. `evaluation.csv` retains the original seated rows.
+- `event_coverage.csv` links each exit to the training and labeling
+  counts. `terms.csv`, `settlements.csv`, `inventory.csv` and
+  `training_daily.csv` let you reconcile the accounting. The explicit
+  `close_only=True` mode requires a positive return index in `close`
+  and traded dollars in `raw_close`. It rejects volume participation.
+  The default path still requires OHLCV.
+- `fold_comparison.csv` and `candidates.csv` show all choices and net
+  scores. `matrix.csv` and `attribution.csv` cross the three training
+  pools with three industry-matched evaluation pools.
+- `results.csv` shows the six interactions. `replication.csv` separates
+  direction, statistical support and data availability. For the complete
+  54-test family use `contrasts.csv` and `paired_blocks.csv`. The
+  `parent_` tables retain the separate 36 controls. CSV spreads are
+  decimal returns. The chart uses basis points.
+
+### Cross-check historical inputs
+
+[Results and source notes](RESULTS.md#historical-source-checks) ·
+[Chart](artifacts/showcase_cap_source_check.png) ·
+[Rules](configs/studies/cap_source_check.toml) ·
+[Input lock](configs/studies/cap_source_check.lock.json) ·
+[Replay reference](configs/studies/cap_source_check_reference.json)
+
+The [source check](scripts/study_cap_source_check.py) uses the same
+2018 and 2019 sample. It pairs two choices of daily close with two
+choices of evaluation endpoints. Every case uses the original rules
+for training, industry matching and inference. The 2025 result stays
+outside the comparison.
+
+**The two-year size-by-reselection estimate changes sign.** The
+original +1.1911 bp becomes −1.9700 bp with alternate eligible
+closes and −2.0812 bp with three OTC marks added as well. Only
+three of 192 lookback choices change. The annual signs disagree
+in every case and every joint interval includes zero.
+
+Start with the two local price projections from the
+[earlier-years replay](#repeat-the-size-interaction-on-earlier-years).
+The repository supplies the [dated evidence](data/raw/cap_source_check/).
+If the alternate `artifacts/cap_source_check_inputs/quotes.csv` is
+absent, the first command below reads the pinned
+[DoltHub daily archive](https://www.dolthub.com/repositories/post-no-preference/stocks).
+It makes up to 792 requests and can take a long time. Rerun the command
+after an interruption to reuse completed queries from
+`artifacts/cap_source_check_inputs/evidence/responses/`. For an offline rebuild
+replace `--download` with `--responses PATH` to read the same raw JSON
+replies. Skip preparation if the locked CSV is already present.
+
+```bash
+./.venv/bin/python scripts/prepare_cap_source_check.py --download
+./.venv/bin/python scripts/study_cap_source_check.py \
+  --artifact-dir artifacts/cap_source_check
+```
+
+Use a new or empty destination. The study runs offline and checks the
+original 31 table digests before publishing the comparison. Start with
+`report.txt`, `results.csv` and `support.csv`. Prices and returns in
+the CSVs use dollars and decimal returns respectively. The chart uses bp.
+
+| Question | Where to check |
+| --- | --- |
+| Did another manager hold the same shares on that date? | `memberships.csv`, `membership_differences.csv`, `change_checks.csv`, `later_checks.csv`, `seat_exposure.csv` |
+| Which closes changed and did any training window choose a different lookback? | `price_counts.csv`, `price_changes.csv`, `price_exclusions.csv`, `prior_copies.csv`, `decisions.csv` |
+| What traded, what could be valued and what stayed missing? | `gap_evidence.csv`, `events.csv`, `event_legs.csv`, `exit_exposure.csv`, `fund_marks.csv`, `restored_endpoints.csv`, `fixed_ranks.csv` |
+| Did the conclusion change? | `daily.csv`, `paired_blocks.csv`, `parent_paired_blocks.csv`, `replication.csv`, `digests.csv` |
+
+To inspect raw sources separately, save each file listed in
+[reports.csv](data/raw/cap_source_check/reports.csv) under `sec/` in
+the evidence directory and the files in
+[evidence.csv](data/raw/cap_source_check/evidence.csv) at their listed
+relative paths. The optional [verifier](scripts/verify_cap_sources.py)
+checks the archived bytes, holding locators and amounts, settlement
+fields, reported volumes, fund valuations and trading halts.
+The [filing example](RESULTS.md#historical-members-and-disclosure-timing)
+uses its verified positions to check share units and prices for
+all 20,044 shared holdings.
+Issuer mappings and [transaction terms](data/raw/cap_source_check/contracts.csv)
+still require document review.
+
+```bash
+./.venv/bin/python scripts/verify_cap_sources.py \
+  --evidence-dir artifacts/cap_source_check_inputs/evidence
+```
+
+Later filings never determine a seat. The close comparison retains
+the original adjustment factors. Only three verified same-share OTC
+endpoints enter the retrospective sensitivity. Neither year passes
+the original full-seat requirement.
+
+**Trace the three changed choices.** Run the baseline study above
+as well as the four cases. This [post-run audit](scripts/verify_cap_paths.py)
+rebuilds the alternate training books and checks them against the
+original comparison digests. It uses the already measured 20-session
+spreads to split each date's change into switching lookbacks at
+original prices, then repricing with those choices. See the
+[accounting details](RESULTS.md#why-the-joint-estimate-crosses-zero).
+
+```bash
+./.venv/bin/python scripts/verify_cap_paths.py \
+  --baseline-dir artifacts/cap_replication \
+  --study-dir artifacts/cap_source_check \
+  --artifact-dir artifacts/cap_source_paths
+```
+
+`results.csv` pairs each decision with its test close. Compare
+`candidates.csv`, `training_daily.csv`, `inventory.csv` and `calendar.csv`
+with the same files in `artifacts/cap_replication/`. A useful place
+to start is the 500's 20-session candidate on February 14 and 19, 2019.
+
+**Optional trade audit.** After the replay, [check intraday evidence](scripts/verify_cap_prints.py)
+without feeding it into any case. Place the 24 original monthly
+`FNYXshYYYYMM.zip` files under the archive directory below. The
+[separate reference](configs/studies/cap_source_check_prints.json)
+lists their FINRA URL pattern and hashes, plus 17 dated closing-price
+lookups. These archives contain about 2 GB of compressed short-sale
+reports. Keep them local.
+
+```bash
+./.venv/bin/python scripts/verify_cap_prints.py \
+  --study-dir artifacts/cap_source_check \
+  --archives artifacts/cap_source_check_inputs/evidence/prints \
+  --artifact-dir artifacts/cap_source_prints
+```
+
+### Check closing prices and returns
+
+[Findings](RESULTS.md#closing-prices-and-independent-returns) ·
+[Chart](artifacts/showcase_cap_official.png) ·
+[30 estimates](artifacts/showcase_cap_official.csv) ·
+[Protocol](configs/studies/cap_official.toml) ·
+[Additional checks](configs/studies/cap_official_checks.toml)
+
+On February 14, 2019, the alternate archive repeats the previous
+close for HBI and MAT. Restoring MAT alone to $16.91 reverses all
+three S&P 500 lookback changes. Restoring HBI alone leaves all three
+in place. The [CTA archive](https://www.ctaplan.com/files) supports
+$18.71 for HBI. [Nasdaq's MAT history](https://www.nasdaq.com/market-activity/stocks/mat/historical?page=20&rows_per_page=100&timeline=y10)
+shows $17.07 on February 13 and $16.91 on February 14 under
+`Close/Last`. The [market-specific NOCP](https://www.nasdaq.com/market-activity/stocks/mat/historical-nocp)
+for that date remains unverified.
+
+**Restoring MAT changes the joint estimate from −2.0812 to +1.0845 bp.**
+All ten replays remain positive in 2018 and negative in 2019. All
+joint intervals include zero. Independent adjusted prices cover
+both signal paths and the five-day holding period for 469,115 of
+515,382 direct observations. The nine unsupported returns and
+224 vacant seat-days remain open. Issuer filings support the
+gross terms of all nine cash deals held in training.
+[Holder reports](RESULTS.md#what-did-holders-report) give a more
+qualified picture. Three WAGE tax lots show $51.35 per share,
+while a separate account reports about $50.32. The simulated
+account's net receipts and payment dates remain unknown.
+In the separate account's 2019 report all 21 reviewed cash
+actions have differences between consideration and the sum of
+book value and disposal gain that exceed whole-dollar rounding.
+A separate 2% reduction in all 2019 cash-only merger prices changed
+none of the 192 choices. The joint estimate moved from +1.1856
+to +1.1780 bp. One secondary Holm decision crossed 5%.
+
+Start with the price projections and four-case
+[source check](#cross-check-historical-inputs) above. Keep
+`prior_copies.csv`, `events.csv` and `digests.csv` together in the
+original output directory or pass its path via `--source-dir`.
+The first command reads the same local `alternate.zip` as the
+[earlier-years replay](#repeat-the-size-interaction-on-earlier-years).
+It also accepts `--archive PATH`. The second command needs a new or
+empty directory and reruns the historical training and inference.
+
+```bash
+./.venv/bin/python scripts/prepare_cap_official.py
+./.venv/bin/python scripts/study_cap_official.py --artifact-dir artifacts/cap_official
+./.venv/bin/python scripts/study_cap_official.py --artifact-dir artifacts/cap_official --verify-only
+```
+
+The last command checks the existing CSV tables against the
+[replay reference](configs/studies/cap_official_reference.json)
+without retraining. Follow the change from `trace.csv` through
+`carry.csv`, `decisions.csv` and `fold_effects.csv`. Compare
+`missing_endpoints.csv` with `sensitivity.csv` and the per-share
+disclosures in `exits.csv` with the simulated deliveries in
+`settlements.csv`.
+
+To check the underlying signals and five-day returns, keep the
+same input caches and use the [calendar-based verifier](scripts/verify_cap_returns.py).
+It uses the saved choices, rebuilds all ten evaluation tables
+without retraining and checks each against its recorded digest.
+It compares the [three transcribed Nasdaq rows](data/raw/cap_official_nasdaq.csv)
+with MAT's original 20-day endpoints, prior close and archived
+vendor observations. The transcription is a post-replay check.
+It also prints coverage by year and size tier, requiring every
+daily adjustment inside the relevant windows. It reconstructs
+the observed ranks and checks the signed contributions against all
+344 daily interactions before grouping by coverage. It also compares
+[77 disposition rows](data/raw/cap_official_holders.csv) against the
+cash terms and measures the 2019 differences at those ranks. It checks
+[nine stock deliveries](data/raw/cap_official_deliveries.csv)
+separately, flagging pooled lots and date conflicts. Use the same
+`--source-dir` as the replay if you moved the four-case tables.
+The verifier also [bounds the joint intervals and raw p-values](RESULTS.md#nine-outcomes-that-stay-missing)
+using the original ranks and bootstrap draws. Leaving all nine
+returns free within the frozen −100% to +100% range preserves
+zero inside every joint interval. This check leaves the vacant
+seats unresolved.
+
+```bash
+./.venv/bin/python scripts/verify_cap_returns.py --artifact-dir artifacts/cap_official
+```
+
+**Optional source verification.** The [evidence manifest](configs/studies/cap_official_evidence.json)
+lists the URL prefix, original file names and hashes for 117 public
+CTA daily files and eight [SEC insider transaction archives](https://www.sec.gov/data-research/sec-markets-data/insider-transactions-data-sets).
+The [archive checker](scripts/fetch_cap_official.py) defaults to
+`artifacts/cap_official_inputs/evidence/`. Its first command
+lists missing originals with their URLs and exits unsuccessfully
+if the set is incomplete. The second explicitly enables downloads.
+The default scope is 125 files (2.50 GB). Add `--supplemental`
+for 20 additional CTA files, two MIDAS archives and seven holder
+reports, bringing the total to 154 files (3.31 GB).
+
+```bash
+./.venv/bin/python scripts/fetch_cap_official.py
+./.venv/bin/python scripts/fetch_cap_official.py --supplemental --download
+```
+
+Completed files are reusable. Each response must match its SHA-256
+before installation. A changed local file stops the check without
+being replaced. If a host blocks a request or revises a report,
+keep that source unresolved until the matching edition is available.
+For [SEC fair access](https://www.sec.gov/search-filings/edgar-search-assistance/accessing-edgar-data),
+an optional local `ALPHAFORGE_SEC_USER_AGENT` value can identify
+the requester. It applies only to direct requests to `www.sec.gov`.
+Keep downloaded originals and any contact details local.
+
+The verifier uses the original
+`daily.zip` to identify historical listing venues and rebuilds
+the dated price checks. It matches Form 4 transactions and linked
+notes to the [transcriptions](data/raw/cap_official/). Reading a
+contract, determining the applicable election and interpreting
+payment disclosures still require review.
+
+```bash
+./.venv/bin/python scripts/verify_cap_official.py
+```
+
+To check the [activity around the nine gaps](data/raw/cap_official_activity.csv),
+place the two [SEC MIDAS exchange archives](https://www.sec.gov/data-research/sec-markets-data/market-structure-data-security-exchange)
+for 2018 Q1 and 2019 Q4 in the same evidence directory and add
+`--activity` to the command above. Use the by-exchange files in
+the [follow-up manifest](configs/studies/cap_official_claims.json).
+An absent venue row stays blank. A zero trade count can coexist
+with a positive order volume.
+
+For a separate check on the exact PDF editions, place the seven
+files under `holder_reports` in the same directory, using the names
+in the [manifest](configs/studies/cap_official_claims.json). Add
+`--holder-reports` to `verify_cap_official.py`. This checks the
+document and CSV hashes. The table headings, security identities
+and treatment of each disposition were reviewed manually. The
+return verifier uses the small transcriptions without the PDFs.
+
+```bash
+./.venv/bin/python scripts/verify_cap_official.py --activity --holder-reports
+```
+
+**Contract endpoints.** The return verifier checks the [28 closing
+filings](data/raw/cap_official_claims.csv) transcribed for the union
+of held exits and nonzero contract exposures in `total`.
+The optional `--claims` export keeps all 449 contract observations
+from `total`, including zero coefficients.
+Choose a new file outside the replay directory. To compare the
+nonzero exposures with listing prices, add the 20 daily files in
+the [follow-up list](configs/studies/cap_official_claims.json) to the
+same CTA directory. Omit `--claim-prices` to skip that comparison.
+Where CTA lacks a Nasdaq leg, the verifier uses [secondary prices](data/raw/cap_official_secondary.csv)
+for the target and archived Yahoo closes for the delivered shares.
+These comparisons appear only in `secondary_*` columns. They preserve
+the blank CTA fields and never enter the study. [Interpreting the export](RESULTS.md#which-settlements-matter-to-the-measured-interaction)
+explains how to distinguish absent exchange corroboration from a
+missing study return.
+
+```bash
+./.venv/bin/python scripts/verify_cap_returns.py \
+  --artifact-dir artifacts/cap_official \
+  --claims artifacts/cap_official_claims.csv \
+  --claim-prices artifacts/cap_official_inputs/evidence
+```
+
+**Offline regression tests.** To check the study logic, published
+results and small extracts without any downloaded archive, run
+
+```bash
+./.venv/bin/python -m pytest -q -W error \
+  tests/test_cap_returns.py tests/test_cap_payments.py \
+  tests/test_verify_cap_official.py tests/test_study_cap_official.py \
+  tests/test_study_cap_replication.py tests/test_verify_cap_returns.py \
+  tests/test_verify_cap_holders.py tests/test_fetch_cap_official.py
+```
+
+### Attribute historical seat shortfalls
+
+[Findings](RESULTS.md#historical-seat-shortfalls) ·
+[Chart](artifacts/showcase_cap_vacancies.png) ·
+[Blocked members](artifacts/showcase_cap_vacancy_ledger.csv) ·
+[105 dates](artifacts/showcase_cap_vacancy_days.csv) ·
+[404 subsets](artifacts/showcase_cap_vacancy_subsets.csv) ·
+[30 estimates](artifacts/showcase_cap_vacancies.csv) ·
+[Protocol](configs/studies/cap_vacancies.toml)
+
+**The 157 vacancies occur on 105 of 344 common decision dates.**
+On short pool-days, 181 lagged members fail the price-history rule.
+The historical lists have 24 more securities than the seat limits on
+those dates. Subtracting that excess gives 127 mid-cap and 30 small-cap
+vacant seat-days. The ledger keeps all candidates. Filter `common` and
+`allocated` to see one allocation under the existing priority order.
+
+Under that ordering, hypothetical additions change industry quotas
+on 11 dates. Only 13 dates can move the main interaction at the original
+lookbacks. The original-price estimate is +1.080 bp. Across all daily
+subsets, using observable contract or security values for missing
+members gives a range of +0.665 to +1.670 bp. Allowing returns between
+−100% and +100% instead gives −8.284 to +10.621 bp. Mid caps account
+for ten of the eleven quota changes. Varying just the 30 small-cap
+vacancies gives 99.58% of the wider range's width. These are sensitivity
+bounds. The wider assumptions allow either sign, while the paired
+tests still give no evidence of a stable interaction. The original
+full-seat and return-coverage requirements still fail.
+
+**Reproduce the checks.** The small evidence extracts and four linked
+CSVs support offline tests without any market downloads. The
+[worked examples](RESULTS.md#historical-seat-shortfalls) recover the
+effect by pool, by member and by decision from these files.
+
+```bash
+./.venv/bin/python -m pytest -q -W error \
+  tests/test_cap_vacancies.py tests/test_study_cap_vacancies.py \
+  tests/test_verify_cap_vacancies.py tests/test_study_cap_replication.py
+```
+
+The full replay uses the files prepared for the
+[earlier years](#repeat-the-size-interaction-on-earlier-years),
+[source comparison](#cross-check-historical-inputs) and
+[closing-price checks](#check-closing-prices-and-returns).
+Keep their input caches, including `market.csv`, `quotes.csv` and
+`vendor.csv`, and the `cap_source_check` and `cap_official` bundles.
+The command checks the parent tables before training. Use a new or
+empty output directory. The second command checks the 22 saved CSVs
+against the [result hashes](configs/studies/cap_vacancies_reference.json)
+without loading the large caches or rerunning training.
+
+```bash
+./.venv/bin/python scripts/study_cap_vacancies.py --artifact-dir artifacts/cap_vacancies
+./.venv/bin/python scripts/study_cap_vacancies.py --artifact-dir artifacts/cap_vacancies --verify-only
+```
+
+**Optional source check.** The [evidence manifest](configs/studies/cap_vacancies_evidence.json)
+pins six extracts separately from the [study lock](configs/studies/cap_vacancies.lock.json).
+The command below checks the linked rows of 94 S&P announcements,
+18 Nasdaq alerts, 52 CTA files and 137 FINRA files.
+It reads `artifacts/cap_vacancies_inputs/` and reuses matching CTA files
+in `artifacts/cap_official_inputs/evidence/`. Append `--download` to
+fetch missing public files. Original files are not bundled. A missing
+or revised source can prevent this optional check. The Nasdaq check
+reads the last trading date when listed and distinguishes anticipated
+from published suspension dates. Narrative statements in issuer and
+clearing notices still require manual review.
+
+```bash
+./.venv/bin/python scripts/verify_cap_vacancies.py
+```
+
+### Cross vacant seats with missing returns
+
+[Findings](RESULTS.md#vacant-seats-and-missing-returns-together) ·
+[Frozen rules](configs/studies/cap_joint_gaps.toml) ·
+[Chart](artifacts/showcase_cap_joint_gaps.png) ·
+[Estimates](artifacts/showcase_cap_joint_gaps.csv) ·
+[344 decisions](artifacts/showcase_cap_joint_days.csv) ·
+[Missing returns](artifacts/showcase_cap_joint_endpoints.csv) ·
+[Shared decision](artifacts/showcase_cap_joint_overlap.csv)
+
+The four comparisons retain the same dates, ten price histories and
+original training choices. They change which securities enter the
+evaluation. On October 28, 2019, the missing AMAG return coincides
+with a SmallCap 600 vacancy. The study rematches and reranks the stocks
+for each admission subset on that date. The missing return is shared
+across both lookbacks and all 2,048 draws.
+
+With the original closes and observable values for hypothetical
+additions, the joint estimate ranges from **+0.181 to +2.142 bp**.
+Allowing the additions to return anywhere from −100% to +100% widens
+it to **−8.767 to +11.093 bp**. The nine missing incumbent returns can
+vary from −100% to +100% in either case. These are conditional
+sensitivity bounds. No new price enters a signal, trade or settlement.
+
+Under the wider assumptions, the 40-session bootstrap still gives a
+raw p-value of at least **0.13647** for the joint test across all ten
+price histories. The evidence for a stable interaction between size
+and parameter selection remains insufficient.
+
+Run the offline regressions from the repository root with the installed
+development dependencies. They use the small published tables and
+include a direct sorting check against the paired rank calculation.
+
+```bash
+./.venv/bin/python -m pytest -q -W error \
+  tests/test_joint_gaps.py tests/test_study_cap_joint_gaps.py
+```
+
+For a full replay, keep the inputs and completed bundles from the
+[seat study](#attribute-historical-seat-shortfalls), including
+`cap_vacancies`, `cap_official` and `cap_source_check` under `artifacts/`.
+The command verifies both parent result sets, reconstructs every
+original evaluation, and recomputes matches on the nine affected
+return dates. Use a new or empty output directory. The second command
+checks all seven saved CSV tables without opening market caches.
+
+```bash
+./.venv/bin/python scripts/study_cap_joint_gaps.py --artifact-dir artifacts/cap_joint_gaps
+./.venv/bin/python scripts/study_cap_joint_gaps.py --artifact-dir artifacts/cap_joint_gaps --verify-only
+```
 
 ### Compare walk-forward results with a benchmark
 
@@ -847,7 +1961,10 @@ Reordering rows or columns is harmless. Duplicate keys, missing or extra
 rows and changed fields fail the check. Where unique keys are available,
 the report still compares shared rows and columns to expose differences
 in [older archives](RESULTS.md#replay-the-historical-showcase). Empty
-trade ledgers still need headers. Counts, choices, flags and labels must
+trade ledgers still need headers. Each record must contain one cell per
+header, including the trailing comma for an empty final cell. The same
+structural checks apply to `--verify-only` for the closing-price, vacancy
+and joint sensitivity studies. Counts, choices, flags and labels must
 match exactly. Floating-point comparisons use `rtol=1e-9` and `atol=1e-12`. Blank numeric cells match only
 undefined replay values.
 
@@ -1024,6 +2141,20 @@ holdout for evaluation.
 
 ### Timing and evaluation conventions
 
+- **Portfolio dates.** The daily engine counts `signal_delay` and the extra
+  period for `next_close` on the sorted union of input dates. Each target comes
+  from the matching symbol on that exact decision date. By default a nonzero delayed target
+  needs quotes at both ends of the return interval, including for target-return
+  diagnostics on skipped rebalance dates. A missing quote for a holding or a
+  pending plan also stops the run. After a gap in a flat name, the first new
+  quote has no one-period return. An entire date absent from the panel is
+  invisible to this engine.
+- **Documented exits.** With [explicit settlement terms](#settle-exits-and-separate-size-from-reselection)
+  the terminal return replaces only the last unquoted endpoint of the
+  exiting stock. The last trade uses its previous close's flags and rates.
+  Receipt of cash or successor shares happens after the gross drift below.
+  The old weight becomes zero. Successor inventory includes the delivery
+  before the next interval. Orders and turnover still refer only to trades.
 - **Position drift.** The engine starts each date with the prior close's
   `post_return_weight`. Trades move that weight to `effective_weight`, which
   earns the close-to-close return ending on that date. In the position ledger,
@@ -1031,7 +2162,19 @@ holdout for evaluation.
   weights `w` and asset returns `r`, each closing weight is
   `w_i * (1 + r_i) / (1 + sum(w_j * r_j))`. Residual cash earns zero. The
   denominator uses gross portfolio growth. Fees reduce net returns separately.
-  A missing quote for a held symbol or nonpositive gross growth stops the run.
+  The run stops if gross growth or net growth after realized costs is
+  nonpositive or nonfinite. Hypothetical fee shocks remain separate.
+- **Long-only buying power.** After per-symbol limits and small-trade clipping,
+  available weight equals unused capacity plus executable sales. If buys exceed
+  that amount, the engine scales only the buys in proportion to their size and
+  records `cash_limit_applied`. A remaining capacity of at most `1e-12` counts
+  as zero when scaling buys. Daily and period turnover limits then scale both
+  sides together. A frozen 100% holding leaves no room for a replacement buy.
+  The weight ceiling is 100% or the delayed target's total if it explicitly
+  requests leverage. Missing weights default to zero and infinite weights
+  raise an error. Signed books retain their existing short and borrow rules.
+  Trading costs use actual fills and reduce net return separately. The engine
+  does not reserve cash for fees or simulate margin.
 - **Turnover.** The engine sums absolute trades from the drifted weights.
   If two equal positions become 80/20 through price moves, holding them costs
   zero turnover. Restoring 50/50 trades 30% on each side for 0.60 turnover.
@@ -1047,6 +2190,26 @@ holdout for evaluation.
   Fold results include `test_total_turnover` and `test_transaction_cost`.
   The latter and the overall `total_transaction_cost` sum daily cost fractions
   including borrow. Net returns already deduct these costs before compounding.
+- **Label isolation.** Signal, portfolio and execution columns cannot reference
+  `forward_return_<horizon>d`, even on precomputed panels. The configuration
+  also protects the label named by `diagnostics.forward_return_column`.
+  Feature caches apply this check to features and signal aliases, including
+  horizons omitted from the cache manifest. Diagnostics can still read labels.
+  Cross-sectional transforms must group by `date`, optionally with other
+  fields. Scores must be finite where observed. Weight outputs cannot replace
+  the scores, constraints or quotes used to form a portfolio.
+- **Execution inputs.** A trade on the row ending at `t` uses the close at
+  `t-1`. The joined flags `trading_is_tradable` and `borrow_is_borrowable`
+  use their values at that close for both fill timings. A halt first reported
+  at `t` cannot cancel a purchase at `t-1`. Custom flags, stagger buckets,
+  limits and trading rates on row `t` must already describe the fill at
+  `t-1`. Give custom weights and rates names distinct from price fields
+  and generated execution columns. For example, `delayed_target_weight`
+  cannot double as a commission rate. An explicit `target_weight` input
+  and a separate `commission_rate_bps` input are supported. The borrow fee
+  on row `t` accrues on that interval's actual short exposure.
+  Callers must verify the timing of custom inputs,
+  including renamed external data.
 - **Walk-forward IC and coverage.** Each train or test window uses only labels
   whose final close falls within that window. For `forward_return_2d`, the
   symbol must have two later observations by the window's last close. A gap can
@@ -1057,10 +2220,10 @@ holdout for evaluation.
   `--selection-metric mean_ic` fails. Other selection metrics can report a
   missing IC as `NaN`.
 - **Participation.** For the close-to-close return ending on date `t`, the
-  engine limits the absolute change in weight using the symbol's previous
-  observed dollar volume. The cap is
+  engine limits the absolute change in weight using dollar volume on the
+  preceding portfolio date. The cap is
   `previous_close * previous_volume * max_participation_rate / participation_notional`.
-  The cap is zero on the first observation or after zero volume. If an explicit
+  The cap is zero after a missing quote or zero volume. If an explicit
   `max_trade_weight_column` is set, the tighter cap applies.
 - **Drawdown.** Each return series starts at a normalized NAV of 1 before the
   first return. A loss of 10% followed by a flat day gives a maximum drawdown
@@ -1130,9 +2293,8 @@ Trading status filters use the effective-date-safe trading status join, then
 apply `universe.lag` before deciding eligibility. Missing lagged status and
 explicit `is_tradable = false` both exclude the row. The joined
 `trading_is_tradable` column can also be passed to `[backtest].tradable_column`
-to block rebalance trades on explicitly untradable rows while carrying existing
-positions. This is a conservative halt/suspension-style research and execution
-constraint; separate explicit `[backtest].can_buy_column` /
+to block trades when the security was untradable at the execution close.
+The position carries forward. Separate explicit `[backtest].can_buy_column` /
 `[backtest].can_sell_column` settings can block only the matching trade
 direction for limit-up / limit-down-style research assumptions. These settings
 do not infer market states from OHLCV data, model intraday halt timing, partial
@@ -1215,7 +2377,28 @@ metric_name_column = "metric_name"
 metric_value_column = "metric_value"
 ```
 
-This dataset feature first attaches selected fundamentals with the existing next-session-safe release-date convention, then writes `valuation_<metric>_to_price = fundamental_<metric> / close`. It is intended for per-share or otherwise price-comparable metrics; AlphaForge does not infer market capitalization here.
+The dataset divides each available fundamental by the same day's as-traded
+close to produce `valuation_<metric>_to_price`. Supply per-share metrics in
+the same units as that price. The release becomes usable on the next session.
+
+With `data.price_adjustment = "split_adjusted"`, the panel provides three
+price series for different calculations.
+
+| Columns | Meaning and use |
+| --- | --- |
+| `raw_open`, `raw_high`, `raw_low`, `raw_close`, `raw_volume` | As-traded bars. Universe thresholds, participation caps, dollar volume, market cap and valuations use observed units. A later 2-for-1 split leaves a prior $100 close above a $75 threshold. |
+| `return_close`, `effective_split_factor` | The value of one initial share equals the raw close times the product of splits effective since the first observation. Returns, forward labels and the three built-in price signals use this series. |
+| `open`, `high`, `low`, `close`, `volume` | Backward-adjusted display values. These levels and the price and volume adjustment factors depend on future splits. Decision inputs on this panel cannot use them directly. |
+
+Rolling ranges compare bars in initial-share units using effective splits.
+Average true range (ATR) is converted back to the current share basis.
+Normalized ATR divides by the current raw close. Relative volume and volume
+shock use raw volume divided by the effective factor. A later split leaves
+all these historical features unchanged.
+
+Rebuild older adjusted panels from raw OHLCV and corporate actions. Missing
+or inconsistent split fields, nonfinite quotes and repeated adjustment raise
+validation errors.
 
 Optional shares-outstanding files can be validated independently and, when explicitly enabled, used for market-cap features:
 
@@ -1230,7 +2413,11 @@ effective_date_column = "effective_date"
 shares_outstanding_column = "shares_outstanding"
 ```
 
-When `dataset.include_market_cap = true`, AlphaForge joins shares outstanding with the same effective-date convention as other reference data: an `effective_date` becomes active on the first market session not earlier than that date. The dataset then writes `shares_outstanding` and `market_cap = close * shares_outstanding`. Missing pre-effective rows remain missing. This feature does not automatically drive valuation ratios, portfolio constraints, or backtest behavior.
+With `dataset.include_market_cap = true`, the share count becomes active on
+the first session on or after `effective_date`. Market cap equals the
+as-traded close times that effective share count. Missing pre-effective rows
+remain missing. The reference file must supply changes in shares outstanding
+on the correct dates. The engine does not infer share counts from splits.
 
 When `dataset.market_cap_bucket_count` is set, AlphaForge also writes `market_cap_bucket` as a same-date cross-sectional descriptor. Bucket `1` is the smallest market-cap bucket for that date. Dates with too few usable names, too few distinct positive market caps, or unstable duplicate quantile edges are left missing rather than forced into arbitrary buckets. The column is intended for explicit grouped diagnostics such as `diagnostics.group_columns = ["market_cap_bucket"]`, or as an explicit portfolio `group_column`; it does not change signal, portfolio, or backtest behavior unless referenced by configuration.
 
@@ -1533,6 +2720,11 @@ recover missing digits. See the [ranking and replay checks](RESULTS.md#csv-preci
 
 ## Testing
 
+The full suite runs from a clean checkout without downloading market data.
+The DJIA tests bind their synthetic inputs to the four-year study settings
+before validating paths. Running the [historical study](#run-the-frozen-four-year-study)
+itself still requires the frozen DJIA and SPY inputs.
+
 Pull requests targeting `main` run one [required-checks job](.github/workflows/ci.yml)
 on Ubuntu 24.04. It reads Python 3.14 from [`.python-version`](.python-version),
 installs the [reference runtime](.github/replay-requirements.txt) and runs the
@@ -1570,6 +2762,21 @@ See the [latest PR runs](https://github.com/PeNgzzzzz/AlphaForge/actions/workflo
 for current results. The [archived matrix results](RESULTS.md#github-actions-verification)
 record earlier Python, package and operating system comparisons.
 
+### Audit an archived matrix run
+
+For a previously saved 15-job PR run, set `archive` to the directory holding
+`run.json`, `jobs.json`, `artifacts.json` and all six original ZIP files.
+Supply the recorded run ID and full PR head commit.
+
+```bash
+python scripts/audit_ci_run.py "$archive" --run-id "$run_id" --head "$head_sha"
+```
+
+The [offline auditor](scripts/audit_ci_run.py) checks the job list, attempt,
+commit, ZIP digests and 22 reports without executing archived code. It applies
+only to that historical format. The current PR check writes its results to the
+test log and uploads no bundles.
+
 ## Limitations
 
 - Daily data only; no intraday timestamps or intraday execution modeling
@@ -1605,10 +2812,9 @@ record earlier Python, package and operating system comparisons.
 - Inventory path summaries are daily weight-level exposure and holdings-count
   summaries; they are not share-count inventory, cash accounting, tax-lot
   tracking, broker position state, or fill-level holdings reconstruction
-- The participation cap uses one historical observation per symbol. After a
-  trading gap that observation may be stale. The cap does not forecast volume
-  or model intraday fills. Callers must supply explicit trade limits that were
-  available at the start of the return interval.
+- The participation cap uses the preceding portfolio date only and cannot
+  forecast volume or model intraday fills. Callers must supply explicit trade
+  limits available at the start of the return interval.
 - Minimum trade clipping is a weight-delta threshold for the daily backtest
   engine; it is not lot-size rounding, share-level order generation, or a
   broker execution model
@@ -1619,12 +2825,19 @@ record earlier Python, package and operating system comparisons.
   general optimizer or beta-neutral portfolio construction engine
 - Benchmark analysis is based on date-only simple return series, not constituent-level attribution
 - Trading calendar support currently uses explicit date-only session lists, not multi-exchange or intraday session engines
-- Corporate actions currently support split-adjusted OHLCV plus split/cash-dividend event contracts; cash dividends are still not applied to total-return or dividend-adjusted price series
+- The corporate-action engine adjusts splits and validates cash-dividend events.
+  The four-year study reads externally adjusted total-return levels. The engine
+  does not credit dividends to a cash account. The separate settlement
+  path requires known positive cash or stock consideration. Unknown
+  recoveries, chained events, payment delays and contingent payouts
+  remain outside its scope.
 - Fundamentals currently support a long-form release-date-aware contract plus next-session-safe dataset joins, simple fundamental-to-price valuation ratios, explicit numerator/denominator quality ratios, adjacent-period growth rates, and explicit balance-sheet stability ratios, but still do not model release-time-of-day, restatement lineage, shares-outstanding-aware valuation, or broader point-in-time reference joins
 - Shares outstanding currently supports an effective-date data contract, `validate-data` summary, optional research-dataset `shares_outstanding` / `market_cap` columns, and optional same-date `market_cap_bucket` descriptors; it does not yet drive valuation ratios and only affects portfolio constraints when a generated column is explicitly configured as `portfolio.group_column`
 - Classifications currently support only effective-date-safe sector/industry histories; they do not yet cover more complex classification lineage
 - Borrow availability currently supports effective-date-safe borrowable/fee histories; configured `borrow_fee_bps` and `borrow_is_borrowable` dataset columns can drive simple daily short borrow cost deduction and explicit short target blocking. These features do not yet model locate quantities, recalls, cash financing, rebates, lender-level availability, or broker-style short-sale approval state
-- Memberships currently support effective-date-safe index membership histories and optional lagged universe eligibility filters; they do not yet model constituent weights, intraday membership timing, survivorship bias control, or broader reference-data lineage
+- Memberships support effective dates and lagged eligibility. The DJIA study
+  reconstructs historical members from public records. Data revisions,
+  incomplete histories and missing delisting payoffs can still bias results.
 - Trading status currently supports effective-date-safe tradable/not-tradable histories, optional lagged universe eligibility filters, and explicit backtest trade blocking through `tradable_column`; side-specific `can_buy_column` / `can_sell_column` inputs can express conservative limit-up/limit-down-style constraints, but the project still does not infer those states, model intraday halt timing, partial-session trading, share-level order execution, or fill realism
 - Grouped IC diagnostics currently support explicitly configured dataset group columns such as `classification_sector`; they do not infer sector fields automatically and do not implement style regression or exposure attribution
 - Portfolio group exposure diagnostics summarize target weights by explicit

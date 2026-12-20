@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
 from pathlib import Path
 import tomllib
 from typing import Any, Mapping
@@ -10,6 +10,7 @@ from typing import Any, Mapping
 from alphaforge.common.errors import AlphaForgeError
 from alphaforge.common.validation import (
     normalize_choice_string as _common_choice_string,
+    normalize_decision_column,
     normalize_finite_float as _common_finite_float,
     normalize_non_negative_float as _common_non_negative_float,
     normalize_non_empty_string as _common_non_empty_string,
@@ -306,6 +307,38 @@ class AlphaForgeConfig:
     portfolio: PortfolioConfig | None
     backtest: BacktestConfig | None
     diagnostics: DiagnosticsConfig
+
+    def __post_init__(self) -> None:
+        """Check label isolation for parsed configs and programmatic replacements."""
+
+        def check(name: str, column: str) -> None:
+            normalize_decision_column(
+                column,
+                parameter_name=name,
+                declared_label=self.diagnostics.forward_return_column,
+                split_adjusted=self.data.price_adjustment == "split_adjusted",
+                error_factory=ConfigError,
+            )
+
+        for name, section in (
+            ("signal", self.signal),
+            ("portfolio", self.portfolio),
+            ("backtest", self.backtest),
+        ):
+            if section is None:
+                continue
+            for field in fields(section):
+                if field.name.endswith("_column"):
+                    column = getattr(section, field.name)
+                    if column is not None:
+                        check(f"{name}.{field.name}", column)
+
+        if self.signal is not None:
+            for column in self.signal.cross_sectional_residualize_columns:
+                check("signal.cross_sectional_residualize_columns", column)
+        if self.portfolio is not None:
+            for bound in self.portfolio.factor_exposure_bounds:
+                check("portfolio.factor_exposure_bounds.column", bound.column)
 
 
 def load_pipeline_config(path: str | Path) -> AlphaForgeConfig:

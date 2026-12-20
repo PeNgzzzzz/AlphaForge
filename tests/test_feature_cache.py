@@ -92,6 +92,30 @@ def test_write_research_feature_cache_rejects_label_overlap(tmp_path: Path) -> N
         )
 
 
+@pytest.mark.parametrize("label", ["forward_return_1d", "forward_return_5d", "custom_label"])
+def test_cache_checks_signal_aliases_before_writing_anything(tmp_path: Path, label: str) -> None:
+    metadata = _build_cache_metadata()
+    metadata["label_columns"] = ["forward_return_1d", "custom_label"]
+    metadata["signal_columns"] = {"final": label}
+    frame = _cacheable_frame().assign(forward_return_5d=0.5, custom_label=-0.5)
+    with pytest.raises(FeatureCacheError, match="label"):
+        write_research_feature_cache(frame, tmp_path, cache_metadata=metadata)
+    assert not list(tmp_path.iterdir())
+
+
+def test_cache_manifest_cannot_reclassify_another_horizon_as_a_feature(tmp_path: Path) -> None:
+    paths = write_research_feature_cache(
+        _cacheable_frame(), tmp_path, cache_metadata=_build_cache_metadata(),
+    )
+    path = paths["manifest_path"]
+    manifest = json.loads(path.read_text(encoding="utf-8"))
+    manifest["feature_columns"].insert(0, "forward_return_5d")
+    manifest["cached_columns"].insert(0, "forward_return_5d")
+    path.write_text(json.dumps(manifest), encoding="utf-8")
+    with pytest.raises(FeatureCacheError, match="label"):
+        load_research_feature_cache_manifest(tmp_path)
+
+
 def test_write_research_feature_cache_rejects_scalar_feature_columns(
     tmp_path: Path,
 ) -> None:

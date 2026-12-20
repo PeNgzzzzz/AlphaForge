@@ -38,7 +38,8 @@ from alphaforge.cli.report_context import validate_diagnostics_column
 from alphaforge.cli.research_metadata import build_artifact_research_context
 from alphaforge.cli.validation import normalize_positive_int
 from alphaforge.cli.walk_forward_exports import attach_oos_benchmark, build_oos_tables
-from alphaforge.common import AlphaForgeConfig
+from alphaforge.common import AlphaForgeConfig, AlphaForgeError
+from alphaforge.common.config import BacktestConfig
 from alphaforge.common.validation import (
     normalize_choice_string as _common_choice_string,
 )
@@ -78,6 +79,26 @@ class WalkForwardResult:
     def oos_cost_sensitivity(self) -> pd.DataFrame:
         """Reprice the completed path with the default cost assumptions."""
         return compute_oos_cost_sensitivity(self.oos_daily)
+
+
+@dataclass(frozen=True)
+class _WalkForwardDesign:
+    """Signal targets and evaluation dates shared by different execution rules."""
+
+    parameter_name: str
+    selection_metric: str
+    candidates: list[dict[str, Any]]
+    folds: list[dict[str, list[pd.Timestamp]]]
+    benchmark: pd.DataFrame | None
+
+
+@dataclass(frozen=True)
+class _TrainingSelection:
+    """Decisions and their training evidence, before any test returns are computed."""
+
+    fold_rows: list[dict[str, Any]]
+    selected_candidates: list[dict[str, Any]]
+    candidate_rows: list[dict[str, Any]]
 
 
 def build_walk_forward_artifact_metadata(
@@ -199,7 +220,26 @@ def run_walk_forward_with_details(
     inputs: ExperimentInputs | None = None,
 ) -> WalkForwardResult:
     """Execute the selected portfolio, then optionally replay each fixed parameter."""
-    backtest_config = require_backtest_config(config)
+    design = _prepare_walk_forward(
+        config, parameter_name=parameter_name, values=values, train_periods=train_periods,
+        test_periods=test_periods, selection_metric=selection_metric, inputs=inputs,
+    )
+    selection = _select_walk_forward_candidates(config, design, collect_scores=include_stability)
+    return _evaluate_selected_path(config, design, selection, include_stability=include_stability)
+
+
+def _prepare_walk_forward(
+    config: AlphaForgeConfig,
+    *,
+    parameter_name: str,
+    values: list[int],
+    train_periods: int,
+    test_periods: int,
+    selection_metric: str,
+    inputs: ExperimentInputs | None,
+) -> _WalkForwardDesign:
+    """Build one aligned panel and one set of targets for each candidate."""
+    require_backtest_config(config)
     candidate_values = normalize_sweep_values(values)
     train_periods = normalize_positive_int(
         train_periods,
@@ -255,6 +295,26 @@ def run_walk_forward_with_details(
             }
         )
 
+    return _WalkForwardDesign(parameter_name, selection_metric, candidates, folds, benchmark)
+
+
+def _select_walk_forward_candidates(
+    config: AlphaForgeConfig, design: _WalkForwardDesign, *, collect_scores: bool,
+) -> _TrainingSelection:
+    """Score each training window under one execution assumption."""
+    paths = _shared_training_paths(config, design.candidates, design.folds)
+    return _score_training_paths(config, design, paths, collect_scores=collect_scores)
+
+
+def _score_training_paths(
+    config: AlphaForgeConfig, design: _WalkForwardDesign, training_paths: dict[int, pd.DataFrame],
+    *, collect_scores: bool,
+) -> _TrainingSelection:
+    """Use the same fold cutoffs and tie order for ordinary and settled replays."""
+    parameter_name, selection_metric = design.parameter_name, design.selection_metric
+    candidates, folds = design.candidates, design.folds
+    if training_paths and set(training_paths) != {c["parameter_value"] for c in candidates}:
+        raise WorkflowError("A replay must cover every training candidate.")
     fold_rows: list[dict[str, Any]] = []
     candidate_rows: list[dict[str, Any]] = []
     selected_candidates: list[dict[str, Any]] = []
@@ -264,18 +324,24 @@ def run_walk_forward_with_details(
         best_train_evaluation = None
 
         for candidate in candidates:
-            train_evaluation = evaluate_walk_forward_slice(
+            slice_inputs = dict(
                 signaled=candidate["signaled"],
-                weighted=candidate["weighted"],
                 signal_column=candidate["signal_column"],
                 config=config,
                 evaluation_dates=fold["train_dates"],
             )
+            path = training_paths.get(candidate["parameter_value"])
+            if path is None:
+                train_evaluation = evaluate_walk_forward_slice(
+                    weighted=candidate["weighted"], **slice_inputs,
+                )
+            else:
+                train_evaluation = _summarize_walk_forward_slice(backtest=path, **slice_inputs)
             candidate_score = extract_walk_forward_selection_score(
                 train_evaluation,
                 selection_metric=selection_metric,
             )
-            if include_stability:
+            if collect_scores:
                 if (train_evaluation["backtest"]["net_return"] <= -1).any():
                     raise WorkflowError(
                         f"Non-positive daily growth in training fold {fold_index} "
@@ -320,6 +386,22 @@ def run_walk_forward_with_details(
             }
         )
 
+    return _TrainingSelection(fold_rows, selected_candidates, candidate_rows)
+
+
+def _evaluate_selected_path(
+    config: AlphaForgeConfig,
+    design: _WalkForwardDesign,
+    selection: _TrainingSelection,
+    *,
+    include_stability: bool = False,
+) -> WalkForwardResult:
+    """Replay a fixed sequence of training decisions from cash across all test dates."""
+    backtest_config = require_backtest_config(config)
+    parameter_name, benchmark, folds = design.parameter_name, design.benchmark, design.folds
+    selected_candidates = selection.selected_candidates
+    # Each execution rule adds its own test metrics to the same training evidence.
+    fold_rows = [row.copy() for row in selection.fold_rows]
     oos_backtest, positions, trades = _run_out_of_sample_backtest(
         config, folds=folds, selected_candidates=selected_candidates, parameter_name=parameter_name,
     )
@@ -366,13 +448,14 @@ def run_walk_forward_with_details(
     if include_stability:
         # Finish every decision and the realized portfolio before any fixed
         # candidate's test returns are computed. These paths never feed training.
-        fixed = _fixed_candidate_folds(config, candidates, folds, parameter_name, oos_backtest)
-        evidence = pd.DataFrame(candidate_rows).merge(
+        fixed = _fixed_candidate_folds(config, design.candidates, folds, parameter_name, oos_backtest)
+        evidence = pd.DataFrame(selection.candidate_rows).merge(
             fixed, on=["fold_index", "parameter_value"], validate="one_to_one"
         )
         stability = compute_parameter_stability(
-            fold_results, evidence, values=candidate_values,
-            train_periods=train_periods, test_periods=test_periods,
+            fold_results, evidence,
+            values=[candidate["parameter_value"] for candidate in design.candidates],
+            train_periods=len(folds[0]["train_dates"]), test_periods=len(folds[0]["test_dates"]),
         )
     return WalkForwardResult(
         fold_results=fold_results,
@@ -475,24 +558,8 @@ def _fixed_candidate_folds(
     return pd.concat(results, ignore_index=True)
 
 
-def evaluate_walk_forward_slice(
-    *,
-    signaled: pd.DataFrame,
-    weighted: pd.DataFrame,
-    signal_column: str,
-    config: AlphaForgeConfig,
-    evaluation_dates: list[pd.Timestamp],
-) -> dict[str, object]:
-    """Replay one candidate's history for standalone evaluation or training."""
-    if not evaluation_dates:
-        raise WorkflowError("walk-forward evaluation dates must not be empty.")
-
-    backtest_config = require_backtest_config(config)
-
-    fill_delay_periods = 1 if backtest_config.fill_timing == "next_close" else 0
-    history_periods: int | None = (
-        backtest_config.signal_delay + fill_delay_periods + 1
-    )
+def _training_history_periods(backtest_config: BacktestConfig) -> int | None:
+    """Return the original warm-up length, or None for a replay from inception."""
     if (
         backtest_config.rebalance_frequency != "daily"
         or backtest_config.rebalance_stagger_column is not None
@@ -508,12 +575,54 @@ def evaluate_walk_forward_slice(
         or backtest_config.execution_horizon_periods != 1
         or backtest_config.turnover_budget is not None
     ):
-        history_periods = None
+        return None
+    fill_delay_periods = 1 if backtest_config.fill_timing == "next_close" else 0
+    return backtest_config.signal_delay + fill_delay_periods + 1
+
+
+def _shared_training_paths(
+    config: AlphaForgeConfig,
+    candidates: list[dict[str, Any]],
+    folds: list[dict[str, list[pd.Timestamp]]],
+) -> dict[int, pd.DataFrame]:
+    """Replay each full-history candidate once, only through the last training close."""
+    if len(folds) < 2 or _training_history_periods(require_backtest_config(config)) is not None:
+        return {}
+
+    # All these replays start in cash on the same date. Trades and drift depend
+    # only on prior state and that session's inputs, so their prefixes agree.
+    cutoff = folds[-1]["train_dates"][-1]
+    paths = {}
+    for candidate in candidates:
+        weighted = candidate["weighted"]
+        try:
+            daily = run_backtest_with_config(weighted.loc[weighted["date"] <= cutoff], config=config)
+        except AlphaForgeError:
+            # A late bad quote could otherwise mask an earlier fold's selection
+            # error. Let the original fold-by-fold path raise the first failure.
+            return {}
+        # Only these inputs enter training performance. IC and coverage still
+        # use each fold's own label cutoff. OOS paths start separately in cash.
+        paths[candidate["parameter_value"]] = daily[["date", "net_return", "turnover"]].copy()
+    return paths
+
+
+def evaluate_walk_forward_slice(
+    *,
+    signaled: pd.DataFrame,
+    weighted: pd.DataFrame,
+    signal_column: str,
+    config: AlphaForgeConfig,
+    evaluation_dates: list[pd.Timestamp],
+) -> dict[str, object]:
+    """Replay one candidate's history for standalone evaluation or training."""
+    if not evaluation_dates:
+        raise WorkflowError("walk-forward evaluation dates must not be empty.")
 
     augmented_dates = select_augmented_dates(
         weighted,
         evaluation_dates=evaluation_dates,
-        history_periods=history_periods,
+        history_periods=_training_history_periods(require_backtest_config(config)),
     )
     weighted_slice = weighted.loc[weighted["date"].isin(augmented_dates)].copy()
     backtest = run_backtest_with_config(weighted_slice, config=config)

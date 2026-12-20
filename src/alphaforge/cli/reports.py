@@ -364,6 +364,7 @@ def write_report_html_page(
     walk_forward_attribution: pd.DataFrame | None = None,
     walk_forward_cost_sensitivity: pd.DataFrame | None = None,
     walk_forward_stability: ParameterStability | None = None,
+    walk_forward_cross_fold_trades: pd.DataFrame | None = None,
 ) -> Path:
     """Write an offline HTML report page referencing local chart files."""
     chart_bundle = metadata.get("chart_bundle", {})
@@ -400,7 +401,7 @@ def write_report_html_page(
             oos_html = render_walk_forward_section(
                 walk_forward, chart=chart, standalone=standalone, folds=walk_forward_folds,
                 attribution=walk_forward_attribution, cost_sensitivity=walk_forward_cost_sensitivity,
-                stability=walk_forward_stability,
+                stability=walk_forward_stability, cross_fold_trades=walk_forward_cross_fold_trades,
             )
         else:
             gallery.append(_render_report_chart_card(chart))
@@ -1217,6 +1218,8 @@ def describe_execution_results(backtest: pd.DataFrame) -> str:
         f"{summary['trade_limit_dates']}/{summary['periods']}",
         "Trade Clip Applied Dates: "
         f"{summary['trade_clip_dates']}/{summary['periods']}",
+        "Cash Limit Applied Dates: "
+        f"{summary['cash_limit_dates']}/{summary['periods']}",
         "Turnover Budget Applied Dates: "
         f"{summary['turnover_budget_dates']}/{summary['periods']}",
         f"Average Target Turnover: {summary['average_target_turnover']:.2f}",
@@ -1668,6 +1671,12 @@ def _summarize_execution_results(backtest: pd.DataFrame) -> dict[str, Any]:
         ),
         "trade_clip_dates": int(
             backtest.get("trade_clip_applied", pd.Series(False, index=backtest.index))
+            .fillna(False)
+            .astype(bool)
+            .sum()
+        ),
+        "cash_limit_dates": int(
+            backtest.get("cash_limit_applied", pd.Series(False, index=backtest.index))
             .fillna(False)
             .astype(bool)
             .sum()

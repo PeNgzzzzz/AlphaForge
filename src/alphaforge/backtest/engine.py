@@ -7,29 +7,93 @@ from typing import Mapping
 import numpy as np
 import pandas as pd
 
+from alphaforge.backtest.settlements import (
+    SETTLEMENT_FIELDS,
+    add_settlement_rows,
+    carry_execution_rates,
+    deliver,
+)
 from alphaforge.common.errors import AlphaForgeError
 from alphaforge.common.validation import (
     normalize_choice_string as _common_choice_string,
+    normalize_decision_column,
     normalize_non_negative_float as _common_non_negative_float,
     normalize_non_empty_string as _common_non_empty_string,
     normalize_optional_non_negative_float as _common_optional_non_negative_float,
     normalize_positive_float as _common_positive_float,
     normalize_positive_int as _common_positive_int,
+    parse_numeric_series,
 )
-from alphaforge.data import validate_ohlcv
+from alphaforge.data.adjusted_prices import as_traded_columns, return_close_column
+from alphaforge.data.market_data import MARKET_FIELDS, validate_price_panel
 
 _BORROW_COST_TRADING_DAYS_PER_YEAR = 252.0
 _TURNOVER_LIMIT_TOLERANCE = 1e-12
 _TURNOVER_BUDGET_FREQUENCIES = {"all", "annual", "monthly"}
+_ASOF_FLAGS = {"trading_is_tradable", "borrow_is_borrowable"}
+# Rates are read after the execution panel is built. A user-supplied column
+# with one of these names would have been replaced by a calculated value.
+_PANEL_OUTPUTS = frozenset(SETTLEMENT_FIELDS) | {
+    "asset_return", "target_weight", "signal_delayed_target_weight", "delayed_target_weight",
+    "delayed_target_date", "fill_timing", "fill_delay_periods", "execution_delay_periods",
+    "is_base_rebalance_date", "is_rebalance_date", "active_rebalance_stagger_bucket",
+    "short_constrained_target_weight", "tradability_constrained_target_weight",
+    "direction_constrained_target_weight", "partial_rebalance_target_weight",
+    "execution_horizon_periods", "execution_horizon_remaining_periods", "execution_horizon_target_weight",
+    "execution_horizon_active", "execution_horizon_applied", "participation_trade_weight_limit",
+    "previous_effective_weight", "executed_weight", "effective_weight", "post_return_weight",
+    "desired_weight_change", "weight_change", "target_turnover_contribution",
+    "target_effective_weight_gap", "target_effective_weight_gap_abs",
+    "short_availability_limit_applied", "tradability_limit_applied", "buy_limit_applied",
+    "sell_limit_applied", "rebalance_stagger_skipped", "partial_rebalance_applied",
+    "participation_limit_applied", "trade_limit_applied", "trade_clip_applied", "cash_limit_applied",
+    "turnover_limit_applied", "turnover_budget_period", "turnover_budget_remaining_before",
+    "turnover_budget_remaining_after", "turnover_budget_applied",
+    "target_return_contribution", "gross_return_contribution", "turnover_contribution",
+    "commission_cost_contribution", "slippage_cost_contribution", "market_impact_cost_contribution",
+    "trading_cost_contribution", "gross_implementation_shortfall_contribution",
+    "gross_implementation_shortfall_contribution_abs", "transaction_cost_contribution",
+    "short_exposure", "borrow_cost_contribution",
+}
+# These fields also have an explicit input role. Read them only in that role.
+_PANEL_INPUT_ROLES = {
+    "is_shortable": "shortable_column", "is_tradable": "tradable_column",
+    "is_buyable": "can_buy_column", "is_sellable": "can_sell_column",
+    "rebalance_stagger_bucket": "rebalance_stagger_column", "max_trade_weight": "max_trade_weight_column",
+    "commission_rate_bps": "commission_bps_column", "slippage_rate_bps": "slippage_bps_column",
+    "borrow_fee_bps": "borrow_fee_bps_column",
+}
+_RESERVED_INPUTS = MARKET_FIELDS | _PANEL_OUTPUTS | {"daily_return", "log_return", "portfolio_weight"}
+_RESERVED_WEIGHTS = (MARKET_FIELDS | _PANEL_OUTPUTS | set(_PANEL_INPUT_ROLES)) - {"target_weight"}
 
 
 class BacktestError(AlphaForgeError):
     """Raised when daily backtest inputs or settings are invalid."""
 
 
+def _check_execution_inputs(
+    frame: pd.DataFrame, weight_column: str, **columns: str | None,
+) -> None:
+    """Keep rates and execution constraints separate from the results they determine."""
+    for option, column in columns.items():
+        if column is None:
+            continue
+        if column not in frame:
+            raise BacktestError(f"daily backtest input is missing {option} '{column}'.")
+        role = _PANEL_INPUT_ROLES.get(column)
+        if column == weight_column or column in _RESERVED_INPUTS or (role is not None and role != option):
+            raise BacktestError(f"{option} cannot use the price, target or backtest output '{column}'.")
+        if column in _ASOF_FLAGS and option not in {
+            "shortable_column", "tradable_column", "can_buy_column", "can_sell_column",
+        }:
+            raise BacktestError(f"{option} cannot use the effective-date flag '{column}'.")
+
+
 def prepare_daily_backtest_panel(
     frame: pd.DataFrame,
     *,
+    settlements: pd.DataFrame | None = None,
+    close_only: bool = False,
     weight_column: str = "portfolio_weight",
     signal_delay: int = 1,
     fill_timing: str = "close",
@@ -53,7 +117,8 @@ def prepare_daily_backtest_panel(
     """Prepare per-symbol daily backtest fields from target portfolio weights.
 
     Timing convention:
-    - ``asset_return`` on date ``t`` is the close-to-close return from ``t-1`` to ``t``
+    - periods are the sorted union of dates across symbols
+    - ``asset_return`` requires closes on adjacent portfolio dates ``t-1`` and ``t``
     - ``target_weight`` on date ``t`` is observed at the close of ``t``
     - ``signal_delayed_target_weight`` on date ``t`` is the signal-delayed target
     - ``delayed_target_weight`` on date ``t`` is the fill-timing-adjusted desired allocation
@@ -71,16 +136,21 @@ def prepare_daily_backtest_panel(
       the drifted pre-trade weight toward the constrained target on rebalance rows
     - ``execution_horizon_target_weight`` moves toward the constrained target
       over multiple close-to-close periods when an execution horizon is configured
-    - participation caps for return ``t`` use the symbol's previous observed
-      close times volume, with zero capacity on its first observation
+    - participation caps use the previous session's close times volume,
+      with zero capacity if that symbol has no quote on that session
+    - joined trading and borrow flags use that same previous close. Custom
+      execution columns must already describe the interval starting there
     - ``executed_weight`` on date ``t`` applies the rebalance schedule,
       short availability, tradability, direction-specific execution flags,
       partial rebalance fraction, execution horizon, row-level trade /
-      participation limits, trade clipping, turnover limit, and optional period
-      turnover budget
+      participation limits, trade clipping, available long-only buying power,
+      turnover limit, and optional period turnover budget
     - ``effective_weight`` on date ``t`` is the executed allocation used for return ``t``
     - ``post_return_weight`` marks that allocation to market after return ``t``
       using gross portfolio growth and zero interest on residual cash
+    - optional long-only ``settlements`` require as-traded ``raw_close``.
+      A terminal row has no quote. It earns the consideration return
+      after any genuine prior-close fills and delivers inventory at t.
     - ``gross_implementation_shortfall`` compares the return from the
       fill-timing-adjusted target weight to the realized gross return before
       transaction and borrow costs
@@ -144,10 +214,33 @@ def prepare_daily_backtest_panel(
         turnover_budget_frequency
     )
 
+    weight_column = normalize_decision_column(
+        weight_column, parameter_name="weight_column", error_factory=BacktestError,
+    )
+    if weight_column in _RESERVED_WEIGHTS:
+        raise BacktestError(f"weight_column cannot use a price or backtest output '{weight_column}'.")
+    if close_only and max_participation_rate is not None:
+        raise BacktestError("Participation limits require observed volume.")
     panel = _prepare_backtest_input(
         frame,
+        close_only=close_only,
         weight_column=weight_column,
         source="daily backtest input",
+    )
+    fill_delay_periods = _fill_delay_periods(fill_timing)
+    execution_delay = signal_delay + fill_delay_periods
+    deliveries = {}
+    if settlements is not None:
+        panel, deliveries = add_settlement_rows(
+            panel, settlements, weight_column=weight_column, execution_delay=execution_delay,
+            close_only=close_only,
+            execution_fields=[shortable_column, tradable_column, can_buy_column, can_sell_column,
+                              rebalance_stagger_column, max_trade_weight_column],
+        )
+    _check_execution_inputs(
+        frame, weight_column, shortable_column=shortable_column, tradable_column=tradable_column,
+        can_buy_column=can_buy_column, can_sell_column=can_sell_column,
+        rebalance_stagger_column=rebalance_stagger_column, max_trade_weight_column=max_trade_weight_column,
     )
     shortable_values = _prepare_shortable_values(
         panel,
@@ -180,9 +273,15 @@ def prepare_daily_backtest_panel(
         column_name=max_trade_weight_column,
         source="daily backtest input",
     )
+    sessions = pd.DatetimeIndex(panel["date"].unique()).sort_values()
+    previous_session = panel["date"].map(sessions.to_series().shift(1))
+    by_symbol = panel.groupby("symbol", sort=False)
+    consecutive = by_symbol["date"].shift(1).eq(previous_session)
     panel["participation_trade_weight_limit"] = (
         _prepare_participation_trade_weight_limit(
             panel,
+            consecutive=consecutive,
+            use_nominal=settlements is not None,
             max_participation_rate=max_participation_rate,
             participation_notional=participation_notional,
         )
@@ -191,31 +290,33 @@ def prepare_daily_backtest_panel(
         [explicit_max_trade_weight, panel["participation_trade_weight_limit"]],
         axis=1,
     ).min(axis=1)
-    close_by_symbol = panel.groupby("symbol", sort=False)["close"]
-    target_weight_by_symbol = panel.groupby("symbol", sort=False)[weight_column]
-
-    panel["asset_return"] = close_by_symbol.pct_change()
+    close_by_symbol = by_symbol[return_close_column(panel)]
+    panel["asset_return"] = close_by_symbol.pct_change(fill_method=None).where(consecutive)
+    for events in deliveries.values():
+        for event in events:
+            panel.at[event.row, "asset_return"] = event.terminal_return
     panel["target_weight"] = panel[weight_column]
-    panel["signal_delayed_target_weight"] = target_weight_by_symbol.shift(
-        signal_delay
-    ).fillna(0.0)
-    fill_delay_periods = _fill_delay_periods(fill_timing)
-    execution_delay = signal_delay + fill_delay_periods
+    decision_dates, targets = _session_targets(panel, sessions, execution_delay)
+    panel["signal_delayed_target_weight"] = (
+        _session_targets(panel, sessions, signal_delay)[1] if fill_delay_periods else targets
+    )
     panel["fill_timing"] = fill_timing
     panel["fill_delay_periods"] = fill_delay_periods
     panel["execution_delay_periods"] = execution_delay
-    panel["delayed_target_date"] = panel.groupby("symbol", sort=False)["date"].shift(
-        execution_delay
-    )
-    panel["delayed_target_weight"] = target_weight_by_symbol.shift(
-        execution_delay
-    ).fillna(
-        0.0
-    )
-    panel["is_shortable"] = shortable_values.to_numpy()
-    panel["is_tradable"] = tradable_values.to_numpy()
-    panel["is_buyable"] = can_buy_values.to_numpy()
-    panel["is_sellable"] = can_sell_values.to_numpy()
+    panel["delayed_target_date"] = decision_dates
+    panel["delayed_target_weight"] = targets
+    # A flag first effective at t cannot block a t-1 fill. Keep the original
+    # joined observations intact for decisions and expose the applied flags.
+    for output, name, values in (
+        ("is_shortable", shortable_column, shortable_values),
+        ("is_tradable", tradable_column, tradable_values),
+        ("is_buyable", can_buy_column, can_buy_values),
+        ("is_sellable", can_sell_column, can_sell_values),
+    ):
+        if name in _ASOF_FLAGS:
+            values = values.groupby(panel["symbol"], sort=False).shift(fill_value=False)
+            values = values.where(consecutive, False)
+        panel[output] = values.to_numpy()
     panel["rebalance_stagger_bucket"] = rebalance_stagger_values.to_numpy()
     panel["short_constrained_target_weight"] = panel["delayed_target_weight"].mask(
         panel["delayed_target_weight"].lt(0.0) & ~panel["is_shortable"],
@@ -272,6 +373,7 @@ def prepare_daily_backtest_panel(
     panel["participation_limit_applied"] = False
     panel["trade_limit_applied"] = False
     panel["trade_clip_applied"] = False
+    panel["cash_limit_applied"] = False
     panel["turnover_limit_applied"] = False
     panel["turnover_budget_period"] = ""
     panel["turnover_budget_remaining_before"] = np.nan
@@ -282,14 +384,47 @@ def prepare_daily_backtest_panel(
     execution_horizon_target_by_symbol: dict[str, float] = {}
     execution_horizon_remaining_by_symbol: dict[str, int] = {}
     turnover_budget_remaining_by_period: dict[str, float] = {}
-    for date in panel["date"].drop_duplicates().sort_values():
+    # A missing row cannot appear in a left-aligned target panel. Check the
+    # original decision set as well, including entries from a flat portfolio.
+    nonzero_targets = panel.loc[panel["target_weight"].ne(0), ["date", "symbol"]]
+    target_symbols = {
+        date: set(symbols)
+        for date, symbols in nonzero_targets.groupby("date", sort=False)["symbol"]
+    }
+    previous_quotes: set[str] = set()
+    retired: set[str] = set()
+    for session_index, date in enumerate(sessions):
         date_mask = panel["date"] == date
         day_symbols = panel.loc[date_mask, "symbol"]
-        missing = held_weights.keys() - set(day_symbols)
+        quoted = set(day_symbols)
+        missing = held_weights.keys() - quoted
         if missing:
             raise BacktestError(
                 f"{date.date()}: missing prices for held symbols: {', '.join(sorted(missing))}."
             )
+        missing = execution_horizon_target_by_symbol.keys() - quoted
+        if missing:
+            raise BacktestError(
+                f"{date.date()}: missing prices for pending trades: {', '.join(sorted(missing))}."
+            )
+        if session_index >= execution_delay:
+            decision = sessions[session_index - execution_delay]
+            # Only completed exits invalidate subsequent delayed targets.
+            required = target_symbols.get(decision, set()) - retired
+            missing = required - quoted
+            if missing:
+                raise BacktestError(
+                    f"{date.date()}: missing prices for targets from {decision.date()}: "
+                    f"{', '.join(sorted(missing))}."
+                )
+            missing = required - previous_quotes
+            if missing:
+                raise BacktestError(
+                    f"{date.date()}: missing previous session prices "
+                    f"({sessions[session_index - 1].date()}) for targets from {decision.date()}: "
+                    f"{', '.join(sorted(missing))}."
+                )
+        previous_quotes = quoted
         previous_effective_weight = day_symbols.map(held_weights).fillna(0.0).astype(float)
         delayed_target_weight = panel.loc[date_mask, "delayed_target_weight"].astype(
             float
@@ -491,9 +626,14 @@ def prepare_daily_backtest_panel(
             min_trade_weight=min_trade_weight,
             allow_rebalance=allow_execution,
         )
-        turnover_limited_weight, turnover_limit_applied = _apply_turnover_limit(
+        funded_weight, cash_limit_applied = _apply_cash_limit(
             previous_effective_weight,
             clipped_target_weight,
+            delayed_target_weight=delayed_target_weight,
+        )
+        turnover_limited_weight, turnover_limit_applied = _apply_turnover_limit(
+            previous_effective_weight,
+            funded_weight,
             max_turnover=max_turnover,
             allow_rebalance=allow_execution,
         )
@@ -581,6 +721,7 @@ def prepare_daily_backtest_panel(
         panel.loc[date_mask, "participation_limit_applied"] = participation_limit_applied.to_numpy()
         panel.loc[date_mask, "trade_limit_applied"] = trade_limit_applied.to_numpy()
         panel.loc[date_mask, "trade_clip_applied"] = trade_clip_applied.to_numpy()
+        panel.loc[date_mask, "cash_limit_applied"] = cash_limit_applied.to_numpy()
         panel.loc[date_mask, "turnover_limit_applied"] = turnover_limit_applied
         panel.loc[date_mask, "turnover_budget_period"] = turnover_budget_period
         panel.loc[date_mask, "turnover_budget_remaining_before"] = (
@@ -608,11 +749,6 @@ def prepare_daily_backtest_panel(
         post_return_weights = weights * relative_growth
         panel.loc[date_mask, "gross_return_contribution"] = contributions
         panel.loc[date_mask, "post_return_weight"] = post_return_weights
-        held_weights = {
-            symbol: weight
-            for symbol, weight in zip(day_symbols, post_return_weights)
-            if weight != 0.0
-        }
         if execution_horizon_periods > 1:
             for row_index, symbol in zip(
                 execution_horizon_remaining_periods.index,
@@ -636,6 +772,19 @@ def prepare_daily_backtest_panel(
                     execution_horizon_target_by_symbol.pop(symbol, None)
                     execution_horizon_remaining_by_symbol.pop(symbol, None)
 
+        if date in deliveries:
+            deliver(
+                panel, deliveries[date], gross_growth,
+                execution_horizon_target_by_symbol, execution_horizon_remaining_by_symbol,
+            )
+            retired.update(event.symbol for event in deliveries[date])
+            post_return_weights = panel.loc[date_mask, "post_return_weight"].to_numpy()
+        held_weights = {
+            symbol: weight
+            for symbol, weight in zip(day_symbols, post_return_weights)
+            if weight != 0.0
+        }
+
     panel["target_return_contribution"] = (
         panel["delayed_target_weight"] * panel["asset_return"].fillna(0.0)
     )
@@ -652,6 +801,8 @@ def prepare_daily_backtest_panel(
 def run_daily_backtest(
     frame: pd.DataFrame,
     *,
+    settlements: pd.DataFrame | None = None,
+    close_only: bool = False,
     weight_column: str = "portfolio_weight",
     signal_delay: int = 1,
     fill_timing: str = "close",
@@ -688,6 +839,10 @@ def run_daily_backtest(
     With ``return_panel=True``, return the daily results and their underlying
     per-symbol panel, including trading and borrow cost contributions and
     the effective rates of variable commission and slippage models.
+    With ``close_only=True``, supply positive return-index ``close`` and
+    traded ``raw_close`` instead of OHLCV. Volume participation is unavailable.
+    For long-only exit settlement, supply nominal ``raw_close`` and terms
+    keyed by symbol with first_unquoted, cash, shares and successor.
     """
     signal_delay = _normalize_positive_int(signal_delay, parameter_name="signal_delay")
     fill_timing = _normalize_fill_timing(fill_timing)
@@ -733,6 +888,8 @@ def run_daily_backtest(
 
     panel = prepare_daily_backtest_panel(
         frame,
+        settlements=settlements,
+        close_only=close_only,
         weight_column=weight_column,
         signal_delay=signal_delay,
         fill_timing=fill_timing,
@@ -752,6 +909,15 @@ def run_daily_backtest(
         max_turnover=max_turnover,
         turnover_budget=turnover_budget,
         turnover_budget_frequency=turnover_budget_frequency,
+    )
+    if settlements is not None:
+        carry_execution_rates(
+            panel, commission_bps_column, slippage_bps_column, liquidity_bucket_column, borrow_fee_bps_column,
+        )
+    _check_execution_inputs(
+        frame, weight_column.strip(), commission_bps_column=commission_bps_column,
+        slippage_bps_column=slippage_bps_column, liquidity_bucket_column=liquidity_bucket_column,
+        borrow_fee_bps_column=borrow_fee_bps_column,
     )
     commission_bps_values = _prepare_cost_bps_values(
         panel,
@@ -850,6 +1016,7 @@ def run_daily_backtest(
             participation_limit_applied=("participation_limit_applied", "max"),
             trade_limit_applied=("trade_limit_applied", "max"),
             trade_clip_applied=("trade_clip_applied", "max"),
+            cash_limit_applied=("cash_limit_applied", "max"),
             turnover_limit_applied=("turnover_limit_applied", "max"),
             turnover_budget_period=("turnover_budget_period", "first"),
             turnover_budget_remaining_before=(
@@ -893,6 +1060,12 @@ def run_daily_backtest(
         daily["turnover"],
     )
     daily["net_return"] = daily["gross_return"] - daily["transaction_cost"]
+    exhausted = ~np.isfinite(daily["net_return"]) | daily["net_return"].le(-1.0)
+    if exhausted.any():
+        date = daily.loc[exhausted, "date"].iloc[0]
+        raise BacktestError(
+            f"{date.date()}: net portfolio growth must be finite and positive after costs."
+        )
     daily["net_implementation_shortfall"] = (
         daily["target_return"] - daily["net_return"]
     )
@@ -926,25 +1099,37 @@ def _cost_bps_per_realized_turnover(
     return realized_bps
 
 
+def _session_targets(
+    panel: pd.DataFrame, sessions: pd.DatetimeIndex, delay: int,
+) -> tuple[pd.Series, pd.Series]:
+    """Look up each decision on the portfolio calendar without filling across gaps."""
+    decision = panel["date"].map(sessions.to_series().shift(delay))
+    keys = pd.MultiIndex.from_frame(panel[["date", "symbol"]])
+    requested = pd.MultiIndex.from_arrays([decision, panel["symbol"]])
+    weights = panel["target_weight"].set_axis(keys).reindex(requested).set_axis(panel.index)
+    return decision.where(weights.notna()), weights.fillna(0.0)
+
+
 def _prepare_backtest_input(
     frame: pd.DataFrame,
     *,
     weight_column: str,
     source: str,
+    close_only: bool = False,
 ) -> pd.DataFrame:
-    """Validate the OHLCV panel and parse the selected weight column."""
+    """Validate the price panel and parse the selected weight column."""
     if weight_column not in frame.columns:
         raise BacktestError(f"{source} is missing the weight column '{weight_column}'.")
 
-    panel = validate_ohlcv(frame, source=source).copy()
-    parsed_weights = pd.to_numeric(panel[weight_column], errors="coerce")
-    invalid_weights = panel[weight_column].notna() & parsed_weights.isna()
-    if invalid_weights.any():
-        raise BacktestError(
-            f"{source} contains invalid numeric values in '{weight_column}'."
-        )
-
-    panel[weight_column] = parsed_weights.fillna(0.0)
+    panel = validate_price_panel(frame, source=source, close_only=close_only)
+    panel[weight_column] = parse_numeric_series(
+        panel[weight_column],
+        column_name=weight_column,
+        source=source,
+        error_factory=BacktestError,
+        allow_missing=True,
+        require_finite=True,
+    ).fillna(0.0)
     return panel
 
 
@@ -1024,7 +1209,7 @@ def _normalize_optional_column_name(
     """Validate optional input column names."""
     if value is None:
         return None
-    return _common_non_empty_string(
+    return normalize_decision_column(
         value,
         parameter_name=parameter_name,
         error_factory=BacktestError,
@@ -1508,6 +1693,8 @@ def _attach_borrow_cost_fields(
 def _prepare_participation_trade_weight_limit(
     panel: pd.DataFrame,
     *,
+    consecutive: pd.Series,
+    use_nominal: bool,
     max_participation_rate: float | None,
     participation_notional: float | None,
 ) -> pd.Series:
@@ -1518,11 +1705,21 @@ def _prepare_participation_trade_weight_limit(
         raise BacktestError(
             "participation_notional is required when max_participation_rate is set."
         )
-    dollar_volume = panel["close"].astype(float) * panel["volume"]
-    # Each symbol's first row has no historical liquidity estimate.
-    prior_dollar_volume = dollar_volume.groupby(panel["symbol"], sort=False).shift(
-        1, fill_value=0.0
-    )
+    close_column, volume_column = as_traded_columns(panel)
+    if use_nominal:
+        # Settlement quotes can carry a rebased return index in close.
+        # Volume and price must refer to the same as-traded share units.
+        close_column = "raw_close"
+        observed = panel.loc[~panel.is_settlement, close_column]
+        values = parse_numeric_series(
+            observed, column_name=close_column, source="participation input",
+            error_factory=BacktestError, require_finite=True, allow_missing=False,
+        )
+        if values.le(0).any():
+            raise BacktestError("Participation requires a positive as-traded close.")
+    dollar_volume = panel[close_column].astype(float) * panel[volume_column]
+    prior_dollar_volume = dollar_volume.groupby(panel["symbol"], sort=False).shift(1)
+    prior_dollar_volume = prior_dollar_volume.where(consecutive, 0.0)
     return prior_dollar_volume * max_participation_rate / participation_notional
 
 
@@ -1641,6 +1838,41 @@ def _apply_min_trade_weight_clip(
     )
     clipped_trade = desired_trade.mask(trade_clip_applied, 0.0)
     return previous_weight + clipped_trade, trade_clip_applied
+
+
+def _apply_cash_limit(
+    previous_weight: pd.Series,
+    proposed_weight: pd.Series,
+    *,
+    delayed_target_weight: pd.Series,
+) -> tuple[pd.Series, pd.Series]:
+    """Fund long-only buys from unallocated weight and executable sales."""
+    unchanged = pd.Series(False, index=previous_weight.index, dtype="bool")
+    # Only today's delayed target can authorize leverage. Signed books have
+    # separate short/borrow rules and a buy may be a required short cover.
+    ceiling = max(1.0, float(delayed_target_weight.sum()))
+    if (
+        proposed_weight.sum() <= ceiling + _TURNOVER_LIMIT_TOLERANCE
+        or previous_weight.lt(0).any()
+        or proposed_weight.lt(0).any()
+        or delayed_target_weight.lt(0).any()
+    ):
+        return proposed_weight, unchanged
+
+    trades = proposed_weight - previous_weight
+    buys = trades.gt(0)
+    if not buys.any():
+        return proposed_weight, unchanged
+
+    # Keep frozen holdings and sells intact. Subsequent turnover limits
+    # scale the entire funded trade vector, including the proceeds it uses.
+    after_sales = previous_weight.where(buys, proposed_weight)
+    available = ceiling - float(after_sales.sum())
+    if available <= _TURNOVER_LIMIT_TOLERANCE:
+        # Rounding a fully invested book must not create a position or a fee.
+        return after_sales, buys
+    scale = available / float(trades[buys].sum())
+    return proposed_weight.where(~buys, previous_weight + trades * scale), buys
 
 
 def _apply_turnover_limit(

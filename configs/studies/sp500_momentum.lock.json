@@ -1,0 +1,23 @@
+{
+  "study_id": "sp500_momentum_2025_v1",
+  "protocol_sha256": "afdd2ad38808c8ab0cb0e9dd7066358a270fccbdf19aae00db3fe8470ab9c12d",
+  "holdout_lock_sha256": "9c9511bd22fa84a921fe49fc182e46f60438ff5316bfd41c563dac2b9659c6e1",
+  "holdout_reference_sha256": "28a03c2cd59c17d9e46db949e5b80930c0ad61cbf03f5978617924715019a1e1",
+  "source_snapshot_sha256": "82160bf6f38701b5a8c5cec883c87eb6156dfa79b79ba5b0ca457524619485aa",
+  "membership_intervals_sha256": "bcf51260bc24cba1be9fe436ee86f10867587bdb69ce251f3060d63db64354aa",
+  "spy_schedule_usd_sha256": "517fe217b77e45c69944e53158b91595298f0ca188d7ab105ca07fa79bb649c2",
+  "inputs_sha256": {
+    "data": "ec7f3b27b452f7a7405a535699ac4549af6bc73ffbbd42c8503096a3babc8f06",
+    "claims": "338cba78bffbf3f906c39c5f1b2088a28d480c365c06f429821b4c1d6a6f906c",
+    "memberships": "fd10444aaa45af5cb214fcafe59ba083246bb9f2c7fad1293efad3b88402c071",
+    "exits": "49f17e38b55c1d5cc9ef18219431ee744f89d4774a4c8a748086b2a6b55b86bc",
+    "sizes": "1d3e5841471f10ac7a6e6c73cda7153ec2b58aba9eb84b591e5da5790da7d95c"
+  },
+  "bootstrap_starts_sha256": {
+    "20": "01a153ef5fc9791f0c472424948dcdd389d5a53b7433666bf196cf6e78b043b2",
+    "40": "788a8c44f91358554ad3c5d1eb6e90b810994c653cf837224083a992a5ce2e64",
+    "60": "fb6644022b0c7283f671bef56dee049bb76adc43586f92926f3dd058a60ff10d"
+  },
+  "permutation_sha256": "0ab86d6c8fd6ccb572bf9d130761cffc540800c89d82658505166e546db8ff50",
+  "control_priorities_sha256": "083fc203cd8b0c9c6501c143395bac6b23a1e0b4b42b712d3a4bb27dfb5dbb7c"
+}

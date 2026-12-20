@@ -148,6 +148,25 @@ def test_legacy_replay_never_backfills_environment(tmp_path):
     assert _hashes(run) == before
 
 
+def test_public_showcase_inputs_are_portable_and_resolve_in_the_checkout():
+    root = Path("artifacts")
+    paths = [
+        root / "stage4_charts/manifest.json",
+        root / "stage4_report/charts/manifest.json",
+        root / "stage4_report/metadata.json",
+        root / "showcase_runs/20260422T162250793801Z-sweep-signal-lookback/metadata.json",
+        root / "showcase_runs/20260422T162251814870Z-walk-forward-signal-lookback/metadata.json",
+    ]
+    for path in paths:
+        saved = _read(path)
+        config = saved.get("research_context", saved)["workflow_configuration"]
+        for section in config.values():
+            if isinstance(section, dict) and "path" in section:
+                source = Path(section["path"])
+                assert not source.is_absolute() and ".." not in source.parts, path
+                assert source.is_file(), path
+
+
 def test_historical_sweep_matches_candidates_without_certifying_unknown_versions():
     root = Path("artifacts/showcase_runs")
     report = verify_run(
@@ -245,15 +264,18 @@ def test_declared_missing_file_fails_and_undeclared_legacy_ledger_is_unverified(
     assert report["tables"]["oos_trades"]["status"] == "mismatch"
 
 
-def test_replay_preserves_blank_decisions_zero_trades_and_text_tickers(tmp_path):
+@pytest.mark.parametrize("extension", ["csv", "parquet"])
+def test_replay_preserves_blank_decisions_zero_trades_and_text_tickers(tmp_path, extension):
     # Exclude every symbol. Even a cash-only run exports the complete position panel.
     source = STAGE4.read_text().replace("min_price = 95.0", "min_price = 9999999.0")
     original = load_pipeline_config(STAGE4)
-    # Parquet keeps NA literal at data ingestion. The saved ledgers are still CSV.
-    prices = tmp_path / "prices.parquet"
+    prices = tmp_path / f"prices.{extension}"
     market = pd.read_csv(original.data.path)
     market["symbol"] = market["symbol"].replace({"AAPL": "000001", "MSFT": "NA"})
-    market.to_parquet(prices, index=False)
+    if extension == "csv":
+        market.to_csv(prices, index=False)
+    else:
+        market.to_parquet(prices, index=False)
     source = source.replace("../data/raw/example_strategies_ohlcv.csv", prices.name)
     source = source.replace(
         "../data/raw/example_benchmark_returns.csv", original.benchmark.path.as_posix(),
@@ -290,6 +312,15 @@ def test_keyed_comparison_accepts_reordering_and_tiny_roundoff(tmp_path):
     report = compare_table(path, expected, command="walk-forward-signal")
     assert report["status"] == "matched"
     assert report["keys"] == ["date", "symbol"]
+
+
+@pytest.mark.parametrize("line", ["2024-01-02,000001", "2024-01-02,000001,\x00extra"])
+def test_truncated_or_corrupted_empty_cells_are_not_verified_as_missing(tmp_path, line):
+    path = tmp_path / "oos_positions.csv"
+    expected = _positions().loc[:0, ["date", "symbol", "borrow_fee_bps"]]
+    path.write_text(f"date,symbol,borrow_fee_bps\n{line}\n")
+    report = compare_table(path, expected, command="walk-forward-signal")
+    assert report["status"] == "mismatch"
 
 
 @pytest.mark.parametrize("mutation,reason", [

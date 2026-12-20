@@ -1,0 +1,54 @@
+# Diagnostic follow-up after observing the two source runs, the Feb 14
+# ranking change, three different winners, remaining holes and deal terms.
+# Data availability was inspected first. Frozen before the new replays.
+[study]
+id = "cap_official_2018_2019_v1"
+parent = "cap_source_check_2018_2019_v1"
+parent_lock_sha256 = "e8c00369086022f91565a14744a7e0854483c40b2e97ef5f39d434769d575591"
+parent_reference_sha256 = "1a8673d66d531a3aab1f18b5d91f54317bf717c10bc88a37de46490212cc1e9f"
+replication_lock_sha256 = "627613b333d58335608d3fd2631e70504064fb8a8682f1ad1422d4c984207406"
+replication_reference_sha256 = "27862670537ab13e8c151803c50a970ded4574735da8b4ae7cc36f771b5f2ba4"
+cases = ["marks", "both", "hbi", "mat", "pair", "stale_pair", "nominal", "total"]
+# Inherit ALL calendars, seats, prices required for eligibility, contracts,
+# candidates, training, timing, costs, matching, joint draws, families and
+# pass gates. 2025 is discovery only. Keep the same three retrospective
+# SPNV marks after training in every case. Reproduce marks and both.
+# These are dependent sensitivities, never additional confirmations.
+
+[quotes]
+date = "2019-02-14"
+symbols = ["HBI", "MAT"]
+# Swap ONLY the two named observations on the stated day, leaving
+# each other price and the underlying return adjustments alone.
+# From both restore HBI, MAT or both to the parent. Reverse the pair
+# on marks as a sufficiency check. Compare all 192 decisions and the
+# entire matched interaction, including cases with no choice changes.
+# Distinguish listing-venue official prices from prices supported by
+# later reports, market prints, regulation triggers or vendor agreement.
+# Do not promote a consensus price to official. No search over dates.
+
+[returns]
+archive_sha256 = "072d36a18e3e2f675e7775fcd4ff1af6508a439dc7c39d73ce3be2b432f0f356"
+# Independent vendor check on the original historical seats. Exact
+# tickers only, exclude identity conflicts and names supplemented from
+# this feed in the same year. Positive-volume, positive prices. Apply
+# the parent's current/prior nominal-dollar overlap and tolerances.
+# nominal uses vendor Close with the original adjustment factors.
+# total replaces one-session gross returns with Adj Close ratios only
+# when BOTH consecutive closes were admitted. Keep nominal gross returns
+# elsewhere. No crossing missing sessions. Keep unrounded index levels,
+# six decimals at the existing boundary and separate delivery dollars.
+# Count every fallback. No historical membership selected by future data.
+# The archive screened for survivors and supplies no general delisting
+# return series. Treat adjusted prices as a vendor total-return proxy.
+
+[exceptions]
+# Inventory all nine missing labels, matched slots, signed coefficients
+# and fixed-rank ranges. Never infer a trade from a reference price, a
+# zero-volume print, a successor on a different basis or a later payment.
+# Review every exit, including the union of actual held names across
+# candidate books. Distinguish consideration granted, completed insider
+# dispositions, gross amounts paid and proof of account credit. Require
+# the correct issuer, class, date, election and per-share basis. A blank
+# or zero filing field is not a zero payoff. Keep post-event evidence out
+# of the model. Never backdate payments, escrow releases or CVR values.

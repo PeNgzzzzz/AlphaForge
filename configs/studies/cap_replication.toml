@@ -1,0 +1,87 @@
+# Specified after the 2025 result, initial historical holdings, filing dates
+# and archive availability checks. No new candidate scores or effects observed.
+[study]
+id = "cap_replication_2018_2019_v1"
+parent = "cap_settlement_2025_v1"
+years = [2018, 2019]
+discovery = 2025
+first_prior_price = "2020-11-03"
+sessions = 232
+folds = 32
+common_dates = 172
+
+# The last two complete calendar years preceding ANY prior study input.
+# No substitutions. Each year uses fresh histories, cash, plans and budgets.
+# Start with the earliest SPY base close that puts the 40th subsequent
+# close strictly after publication of the prior December fund schedules.
+# Use the same 232 subsequent sessions as the discovery study. Neither
+# training nor forward marks can reach outside the individual window.
+[periods.2018]
+opening = "2017-12-29"
+schedule_filed = "2018-02-28"
+base = "2018-01-02"
+first = "2018-01-03"
+decision = "2018-03-01"
+last_common = "2018-11-01"
+last = "2018-12-03"
+
+[periods.2019]
+opening = "2018-12-31"
+schedule_filed = "2019-03-01"
+base = "2019-01-03"
+first = "2019-01-04"
+decision = "2019-03-04"
+last_common = "2019-11-04"
+last = "2019-12-04"
+
+[replication]
+rule = "interaction"
+metric = "spread"
+contrast = "index_small_minus_large"
+direction = 1
+family_size = 54
+weight = "equal_year"
+# Prespecified target from the earlier 40-day Holm result. Use the
+# difference between the 600-minus-500 gaps under the 600 and 500 paths.
+# Apply both paths to both groups. Never substitute the local gap,
+# reselection, another metric, a new subgroup or another block length.
+# Use the same rule on the other five interactions for context.
+#
+# Keep both annual families intact, including all transported controls.
+# Joint inference uses only the two new years. Resample dates within each
+# year, with independent circular starts per year and all columns paired.
+# Keep 99,999 draws. PCG64([seed, 7, 0, span, block, year]) for joint
+# draws only. Retain the parent annual streams for the individual years.
+# Same centered two-sided tails, plus-one adjustment, pointwise intervals,
+# primary 40-day Holm at 5%, BH and 20/60 only as sensitivity.
+# Direction repeats if both annual signs are strictly positive. A stable
+# replication also requires support in BOTH individual years and in
+# their joint 54-test family. One pooled result cannot substitute.
+# Keep the known 2025 result separate even for the joint estimate.
+
+[inputs]
+# Reconstruct effective rosters from historical iShares schedules, daily
+# changes and S&P notices. Check dates, security identities and transfers.
+# Apply the original one-session lag and continuous 21-close history.
+# Use the original prefixes, target counts, tie breaks, trading rules,
+# ranks, fixed 20, local winners, sector-independent eligibility, industry
+# quotas, opening dollar tertiles and 2,048 paths. Industry comes from
+# each dated fund schedule. The share count must have been filed by the
+# prior year-end. Use July to December for observations and August to December for filings.
+# No use of future membership, today's tickers or realized signal quality.
+#
+# Use observed, positive traded closes, same-basis total returns rebased
+# to 100, six decimals. A price archive without OHLC or volume is used
+# only for the close-only model. Never invent intraday bars or a trade
+# from a bid/ask midpoint. Separate as-traded dollars and label marks.
+# Apply the original settlement contract to every pool. Unknown proceeds
+# cannot be replaced with cash at last price, zero or a deletion.
+#
+# Fail closed on inadequate evidence. Preserve the original full-seat
+# requirement for formal replication. If a genuine shortage occurs,
+# disclose every vacancy. Separately measure the SAME matched interaction
+# with those seats empty, without changing any trading, qualification or
+# inference rule, filling a vacancy, skipping a date, changing a period
+# or using the diagnostic as a successful replication. Only calculate a
+# response with complete marks for all its names. Never continue past
+# an unpriced live holding or order. Record coverage before estimation.

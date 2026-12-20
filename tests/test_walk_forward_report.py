@@ -89,6 +89,9 @@ def benchmark_run(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 def test_fold_table_shows_realized_accounting_without_benchmark(weekly_run: Path) -> None:
     html = (weekly_run / "index.html").read_text(encoding="utf-8")
+    assert 'href="#cross-fold-trades"' not in html
+    assert 'id="cross-fold-trades"' not in html
+    assert 'aria-label="Cross-fold trades"' not in html
     rows = _fold_rows(html)
     assert [row["Fold"] for row in rows] == ["1", "2", "3"]
     assert [row["lookback"] for row in rows] == ["1", "2", "2"]

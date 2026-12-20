@@ -1,0 +1,31 @@
+{
+  "study_id": "cap_official_2018_2019_v1",
+  "lock_sha256": "3ce307cb211d43b53c51540b83563a25a0406103e35a725effd3e7c008f9b7a3",
+  "evidence_sha256": "2a0e795413c1e99a4effb816e652dc59ee05230ba00f6dbaeddb1171e079bdb9",
+  "tables_sha256": {
+    "paired_blocks": "8b66af0f81a8f5c440e6d3e2a93d17871a49185ef53135298b98ab8a829c49b3",
+    "parent_paired_blocks": "cc91545c66b48db5b1aa0fc353bca095376ce8793e08d6f18b080d805fc5d7aa",
+    "replication": "c5bde65e261012e073f7ebe06fb0e217ef06da77cb04edecb8dfafddd2178f83",
+    "support": "8473cd4d79d7c9a2acb08de6afb72bec5655ed95ced8aac0580ff82899c1cca3",
+    "missing_endpoints": "ee1f901227c561df034661ff61a178b0a23553f0300de2c10b5ce2ca45ac8531",
+    "sensitivity": "ba09028904a1a832b6630ef5afea568b010e00114a2de98d4296ae36a2e7816e",
+    "event_coverage": "5ca180bb3804d8b5fc49737c038618c726f6693cc2aa3087dfdd1f76acb73103",
+    "settlements": "f35b9a950f647258406c6c07f096410409dc8239881737aad616079720aa3668",
+    "gap_checks": "e59a6ca8208a022df47650fe848d7fbd3ba9e5c5bf52478878d56f2aa02bda63",
+    "candidates": "2d7655ebb3bbbb001af04a98fc459e7dc3eda07dada19eced52f1cebdac192bd",
+    "daily": "eacf5acb554bde5d507f7c675cbb4d85a973816b0c0e7f2e3f2b914cda2e5a84",
+    "training": "5262838e34e8f04ee1d94fb2a6dc74286e103464904fe635fa5b7f9915167995",
+    "digests": "02d1516c25ec38735948bca69c99ad6f822b40974b1a8de9ff03ad4b5f521648",
+    "prior_copies": "aeefeb0a877e8f948d2d65525031e1e814afb326793b401767cd9a4e8a0fa557",
+    "actions": "d014b0eaa2a1af68a8dd708b99e7817d649e344548c23a7d090aa25a0de4a5f9",
+    "vendor_coverage": "b44ee5a7165c1d0599947a65b912e15d2c9d5bca77b4f6117049387cd1272bb2",
+    "gaps": "095a566d56039c95918cbedff0107192a6e5bd2e489c6cb52989d2b00c74af90",
+    "carry": "e80be0c12d69a29e3cab16d4b351c6f0d0a12d4a131fe81ca47c9f2acf059b21",
+    "trace": "0e112cb2c50b894abe39282f9909cddc7ef97afafeee27997cac7b7c9c93994e",
+    "injections": "133df19238ce5406535a4aea1b3536e9347ce0185f57d920b2841242317886db",
+    "decisions": "731cf1d557ff9f07ea55002cec1cdf0115d7079e3a160b950ed4afb6aaccdcdd",
+    "exits": "909f2f6f8a197ce76cf8c120289283e84e1c2dee30066267e6d1802c4e548034",
+    "results": "0321dd5d155d8b8592441be3bf0d18d9803ff6d5fcf501e8ea27b8b1a0dbf0f5",
+    "fold_effects": "9632af17855b3a3dc150f2a2ff8c97ace699fec367a6e71397b1cb6b16524884"
+  }
+}

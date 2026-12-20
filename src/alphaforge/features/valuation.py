@@ -11,6 +11,7 @@ from alphaforge.common.validation import (
     normalize_unique_non_empty_string_sequence as _common_string_sequence,
 )
 from alphaforge.data import validate_ohlcv
+from alphaforge.data.adjusted_prices import as_traded_columns
 from alphaforge.features.fundamentals_join import fundamental_column_name
 
 
@@ -21,7 +22,7 @@ def attach_fundamental_price_ratios(
 ) -> pd.DataFrame:
     """Attach conservative fundamental-to-price valuation ratios.
 
-    Each output is ``fundamental_<metric> / close`` and is named
+    Each output divides ``fundamental_<metric>`` by the as-traded close and is named
     ``valuation_<metric>_to_price``. The function assumes the referenced
     fundamental columns were already attached with point-in-time-safe
     availability semantics.
@@ -29,9 +30,10 @@ def attach_fundamental_price_ratios(
     Timing convention:
     - each feature row is anchored at the close of ``date``
     - the numerator uses the latest PIT-available fundamental metric
-    - the denominator uses same-day ``close``, known by that close
+    - the denominator is the as-traded close, in the numerator's per-share units
     """
     dataset = validate_ohlcv(frame, source="valuation feature input").copy()
+    close_column, _ = as_traded_columns(dataset)
     selected_metrics = _normalize_valuation_metrics(metrics)
     output_columns = {
         metric_name: _valuation_column_name(metric_name)
@@ -76,7 +78,7 @@ def attach_fundamental_price_ratios(
                 "valuation feature input contains invalid numeric values in "
                 f"{fundamental_column!r}."
             )
-        dataset[output_column] = values.div(dataset["close"])
+        dataset[output_column] = values.div(dataset[close_column])
         dataset[output_column] = dataset[output_column].mask(
             ~np.isfinite(dataset[output_column])
         )

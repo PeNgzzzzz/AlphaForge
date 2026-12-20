@@ -1,0 +1,72 @@
+{
+  "scope": "Post-replay checks of MAT Close/Last, exchange activity at the nine gaps, cash dispositions, held exits and contracts with nonzero signed exposure in total. No study inputs.",
+  "holders_sha256": "5e6234bf8e8a2968692573ef2ae97d1e6e946d86c1595f59b89f5daf06f72e79",
+  "deliveries_sha256": "ebbdf07946940e81268f2eb6c8dd01b9155b6601b5326eef4fd9b63e81f54159",
+  "holder_reports": {
+    "allstate2018q1.pdf": {
+      "url": "https://www.allstatecorporation.com/resources/allstate/attachments/about/2018-1q-aic.pdf",
+      "sha256": "b66712cd828257362aa8238d24787b7566ddb7c4cf9f08af0307b08b8c2a4e19"
+    },
+    "foundation2020.pdf": {
+      "url": "https://apps.irs.gov/pub/epostcard/cor/461591168_202012_990PF_2022042119925848.pdf",
+      "sha256": "faa863c2b6a17a0021b4f19221f4fb122908d13958141739012fd042cfa717d8"
+    },
+    "lockheed2019.pdf": {
+      "url": "https://www.lockheedmartin.com/content/dam/lockheed-martin/eo/documents/benefit-plans/benefit-plans-4q20/Defined%20Contribution%20Master%20Trust%20Form%205500%20-%202019.pdf",
+      "sha256": "4aa63fe30abe6c1d694a7224c2af4399c21fbaf8b5a9922f6b2bbc9a7382f750"
+    },
+    "tiaa2018.pdf": {
+      "url": "https://www.tiaa.org/public/pdf/tiaa-annual-statement-of-seperate-account-2018.pdf",
+      "sha256": "29b1b3761110131c6b71e491be8d7f575b950f1eb81dc112823f912bde5699a8"
+    },
+    "tiaa2019.pdf": {
+      "url": "https://www.tiaa.org/public/pdf/tiaa-annual-statement-of-separate-account-2019.pdf",
+      "sha256": "34969e8db7dfdcc9a6de75dd0060a6d7d3c816570fa226bdd814ad69d90a1615"
+    },
+    "tiaa2020.pdf": {
+      "url": "https://www.tiaa.org/public/pdf/tiaa-annual-statement-investment-schedules.pdf",
+      "sha256": "3fb1de186ae6db6b3e593a5c407c20446a54e8a0ce65da40c38bed058ad06f03"
+    },
+    "wage-fidelity.pdf": {
+      "url": "https://apps.irs.gov/pub/epostcard/cor/363555046_201912_990PF_2021101919106231.pdf",
+      "sha256": "1a9d5f4b4171cf125841df21bf64153b234cb86ad1b771cc4585a89108b2c111"
+    }
+  },
+  "nasdaq_sha256": "67e26dd74dd84795c5733ea865dd2482872b79a6583255be2041e6be7c2e5912",
+  "secondary_sha256": "6deff10949c612a8f99cecbbf5c837b17ce35b921d89b53aa39859cce255adc7",
+  "activity_sha256": "bbe3efd004dcc138d2c9cac6aaae40e4ccdd55f3e0dda05e0a42356973f636f2",
+  "activity": {
+    "individual_security_exchange_2018_q1.zip": {
+      "url": "https://www.sec.gov/files/opa/data/market-structure/metrics-individual-security-and-exchange/individual_security_exchange_2018_q1.zip",
+      "sha256": "da758ae554ce95dd9130730d9f91abfd9d36af0dd92aa9cc556c40ad7fb3c13a"
+    },
+    "individual_security_exchange_2019_q4.zip": {
+      "url": "https://www.sec.gov/files/node/add/data_distribution/individual_security_exchange_2019_q4.zip",
+      "sha256": "7a3f9c008889c4972a4adda37e7ac84d1553335a471063262f509e817fec6db1"
+    }
+  },
+  "reference_sha256": "dbbf01c9382708419f0bed3466651cb5b53a42105cab3aa9005d758fafefa98e",
+  "filings_sha256": "3aa5dc9001cef3aadd7d183152480cad6ca84a288ffaf864b49b5b65567a4a05",
+  "extra_cta": {
+    "CTA.Summary.EODSUM.20180302.csv": "17ad41f0400d1fb4d4ce0182902c95448b8c4faa9d164e4d63fd24129856f29d",
+    "CTA.Summary.EODSUM.20180305.csv": "ab42b4fbeb301b686c32555e58fb26804f72bab57554c23c649ca21a0389220e",
+    "CTA.Summary.EODSUM.20181017.csv": "989c3443dfcecbd035ae7067ddeeb110a830a08cfd3302be1d6d54bfa441cd08",
+    "CTA.Summary.EODSUM.20181018.csv": "a029c69c3407d9ab085f932151d7726bcd4096ed14d0d5652667440b6eb1dc1d",
+    "CTA.Summary.EODSUM.20190529.csv": "d50c5af42a950eb67f54870f952289a513891c8e1d9bc86ee49d107a1525178e",
+    "CTA.Summary.EODSUM.20190627.csv": "9810a52206f81400da6012a82c0f3803774b81001cf6f533a22c30f5c3035702",
+    "CTA.Summary.EODSUM.20190703.csv": "394ae8b0d944a14962afa05f8ed1476aec818ba3c1fc818a00db847082e79796",
+    "CTA.Summary.EODSUM.20190705.csv": "6c084964c42dc97e632d640cdfc29fd03238ea2c31f3d4bf28b226362c5eb7cf",
+    "CTA.Summary.EODSUM.20190802.csv": "83d29ca2b1a53b1d56b54674e25c741a45bba0f7a9bacdd1c5781e00ea7eb0aa",
+    "CTA.Summary.EODSUM.20190805.csv": "254528f5a746bd89fa2d7a1b3aa1c8213be517b7170f7042a143cc75c510d24c",
+    "CTA.Summary.EODSUM.20190807.csv": "6c1928c16105e9f4505bd585dd759ac76da7355db6454deaf40edd984140961e",
+    "CTA.Summary.EODSUM.20190924.csv": "a65a99cde52cd77d70d54192f80008431b4f0fb4cb3735242c45e27aa4fe64d0",
+    "CTA.Summary.EODSUM.20190925.csv": "1ae4eff1b644d0448b10f62776856bb38719f91dfcad79ec1583da4b12942f57",
+    "CTA.Summary.EODSUM.20191008.csv": "77ca395c615cfdaf241ea8dbde2c7e601e328e5a6453d557c0316afcc24ad58e",
+    "CTA.Summary.EODSUM.20191009.csv": "65f9fb842e27ea995969e643fdbc6f73c246d53e6d625b943325adf3f78bba8f",
+    "CTA.Summary.EODSUM.20191021.csv": "ecfb3b0c8bbbd8b4f34d7a7e5ad006727fe71a9fada75f3c56f4837047831e40",
+    "CTA.Summary.EODSUM.20191024.csv": "97c78d03167e8150fd411768e24317a3a4a94602db6c65c7b89fb75ae98b4b14",
+    "CTA.Summary.EODSUM.20191029.csv": "9e1f73b691b8c763cc7346911c67ed15243c54ecc615db7d026e783c4ca87fa1",
+    "CTA.Summary.EODSUM.20191104.csv": "9b8d2ebd3c8ac9d5a05332e2947518857d1b4adaf85c2098db36aea37a369e4d",
+    "CTA.Summary.EODSUM.20191105.csv": "210d19ca7b6b6448c63c239cbf026526ebb0617e79d42c87be26e3d386c01395"
+  }
+}

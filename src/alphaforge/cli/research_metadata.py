@@ -360,6 +360,7 @@ def build_dataset_feature_metadata_from_config(
     """Build dataset feature provenance metadata from validated config."""
     universe_config = config.universe
     return build_research_dataset_feature_metadata(
+        price_adjustment=config.data.price_adjustment,
         forward_horizons=config.dataset.forward_horizons,
         volatility_window=config.dataset.volatility_window,
         average_volume_window=config.dataset.average_volume_window,
@@ -425,7 +426,7 @@ def build_signal_pipeline_metadata_from_config(
 ) -> dict[str, Any]:
     """Build configured factor and transform metadata from validated config."""
     signal_config = require_signal_config(config)
-    return build_signal_pipeline_metadata(
+    metadata = build_signal_pipeline_metadata(
         factor_name=signal_config.name,
         factor_parameters=signal_parameters_from_config(signal_config),
         winsorize_quantile=signal_config.winsorize_quantile,
@@ -438,6 +439,9 @@ def build_signal_pipeline_metadata_from_config(
         normalization=signal_config.cross_sectional_normalization,
         normalization_group_column=signal_config.cross_sectional_group_column,
     )
+    if config.data.price_adjustment == "split_adjusted":
+        metadata["factor"]["price_column"] = "return_close"
+    return metadata
 
 
 def build_research_metadata_from_config(config: AlphaForgeConfig) -> dict[str, Any]:

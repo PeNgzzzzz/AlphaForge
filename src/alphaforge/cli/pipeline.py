@@ -30,6 +30,7 @@ from alphaforge.cli.dependency_lock import build_dependency_lock
 from alphaforge.cli.errors import WorkflowError
 from alphaforge.cli.experiment_fingerprints import experiment_fingerprints, input_roles, input_stamps
 from alphaforge.common import AlphaForgeConfig
+from alphaforge.common.validation import normalize_decision_column
 from alphaforge.features import build_research_dataset
 from alphaforge.portfolio import build_long_only_weights, build_long_short_weights
 from alphaforge.signals import (
@@ -293,13 +294,23 @@ def build_weights_from_config(
     *,
     score_column: str,
     config: AlphaForgeConfig,
+    close_only: bool = False,
 ) -> pd.DataFrame:
     """Build portfolio weights from the configured portfolio settings."""
     portfolio_config = require_portfolio_config(config)
+    if close_only and portfolio_config.construction != "long_only":
+        raise WorkflowError("Close-only research supports long-only portfolios.")
+    score_column = normalize_decision_column(
+        score_column,
+        parameter_name="score_column",
+        declared_label=config.diagnostics.forward_return_column,
+        error_factory=WorkflowError,
+    )
 
     if portfolio_config.construction == "long_only":
         return build_long_only_weights(
             frame,
+            close_only=close_only,
             score_column=score_column,
             top_n=portfolio_config.top_n,
             weighting=portfolio_config.weighting,
@@ -438,11 +449,15 @@ def run_backtest_with_config(
     *,
     config: AlphaForgeConfig,
     return_panel: bool = False,
+    settlements: pd.DataFrame | None = None,
+    close_only: bool = False,
 ) -> pd.DataFrame | tuple[pd.DataFrame, pd.DataFrame]:
     """Run configured execution and optionally retain its per-symbol accounting."""
     backtest_config = require_backtest_config(config)
     return run_daily_backtest(
         frame,
+        settlements=settlements,
+        close_only=close_only,
         signal_delay=backtest_config.signal_delay,
         fill_timing=backtest_config.fill_timing,
         rebalance_frequency=backtest_config.rebalance_frequency,

@@ -1,0 +1,9 @@
+{
+  "study_id": "cap_joint_gaps_2018_2019_v1",
+  "files": {
+    "cap_joint_gaps.toml": "ec16a29ec27a487cac198f134027364c59083f3f374ba621c5945a58d662ceff",
+    "cap_vacancies.lock.json": "421a409dded8d86c940723c1fa703fbfef063f8443afa0200450e13754ecf8c1",
+    "cap_vacancies_evidence.json": "6fad8f198e50679a342046032b9beb9e43fefd88674b650bbf47b554049467ed",
+    "cap_vacancies_reference.json": "cd74dc5e091c6ab39f51344f539b2d24ac4a286640a77ea19444e09a2440e842"
+  }
+}

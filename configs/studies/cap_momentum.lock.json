@@ -1,0 +1,47 @@
+{
+  "study_id": "cap_momentum_2025_v1",
+  "bootstrap_starts_sha256": {
+    "20": "01a153ef5fc9791f0c472424948dcdd389d5a53b7433666bf196cf6e78b043b2",
+    "40": "788a8c44f91358554ad3c5d1eb6e90b810994c653cf837224083a992a5ce2e64",
+    "60": "fb6644022b0c7283f671bef56dee049bb76adc43586f92926f3dd058a60ff10d"
+  },
+  "paired_starts_sha256": {
+    "20": "7351426cc27d476826bdeb70e74725768d09cbc45b45d77f5347c15b933309b0",
+    "40": "b8b6aaa061c1333ed7fbd2482db11191b87f018da67a4bf121f0abda8e3d063c",
+    "60": "63ef766ce1a9c6294611cb1ed68de855ac0e1579a6ffdb7eaf9210fa88fd0726"
+  },
+  "permutation_sha256": {
+    "sp400": "d53fe643b92b99cdfdcc7e7d5c2c77c96d9aa4ab4164c5e7470185aab9fbb8de",
+    "sp600": "9e3026f6e4ffe10d4f8d7edaa2d55a930b237dc1b74401e49c3a5123a9d44c24",
+    "sp500": "0ab86d6c8fd6ccb572bf9d130761cffc540800c89d82658505166e546db8ff50"
+  },
+  "priorities_sha256": "d134143d4560b919b760948a6faa538c1d3ace838ef19a75f7b72c2ad4933fa2",
+  "files_sha256": {
+    "cap_momentum.toml": "adf6b6f4cb5cd8bb6bbbdf5bd3327b341a128833ed3e8e415bd9e65207d9c421",
+    "cap_prices.toml": "e730efaf36390c00d9b8e9ac7e2d7a61f100949251f4014dd92000ccbb390181",
+    "sp1000_cash_2025.csv": "b957e559cc1bb8c17f9e2c48f44607c612f9fa248df0953c4fb7b50ecc3fdc22",
+    "sp1000_supplements_2025.csv": "2a795cef1a56268e1e70a625fc0fb062c36a718b54b7d494d37f683cc4bc301d",
+    "sp500_momentum.lock.json": "8d9d6f102848287187eb80761f70257734204b53ac0e54a262db12a6b1c86498",
+    "sp500_momentum_reference.json": "217ddd85a67ec0e62782229601f37d0c7a91b54fa5be3030c648d90e9c27fea4",
+    "sp1500_classification_20241231.csv": "b7548b02cc75bd1c90858c342b8329ec0cee12200bb25b606f0fc630fc684d4e",
+    "sp1000_exits_2025.csv": "37b95c996e4527b98f0f8888395d89c51992bfadf1a656f436da86d2ab6b1051",
+    "sp400_memberships_2025.csv": "0dcec1ac86e32390e09d9fd22555d16d468c3721943fc8014684caee3467c1b8",
+    "sp600_memberships_2025.csv": "1ab6c34af8e99743493bf874fe2fc381713770a2b51870fab1961e352b070244"
+  },
+  "snapshots_sha256": {
+    "stock_prices.parquet": "301946a8f15b2c084b778b32fe942ebe2ab481e5ba74b4b479e86506e874109d",
+    "EntityCommonStockSharesOutstanding.parquet": "667ca18bcb482394336ad504769d7ee78bb39e0de3c2308274bf2df660bb3340"
+  },
+  "archive_sha256": {
+    "ohlcv": "9059da633675923055d10ef2f7dab01c64a4c17b49932fc69f48d87873d5dffa",
+    "dividend": "956bb3fff685eeae5f0f0bd690ebeaa6261b35f3d12fdb1082847c026ccfbe40",
+    "split": "b183021ba6a516f7b07e351e7cd397a6e8af046a07975c2c9ab05319113fc7ea",
+    "supplement": "b3dc2f463b195bdb324d01556eb55aa2b0ffeb759b0bbfa50a7540e231a81f12"
+  },
+  "inputs_sha256": {
+    "sp400": "6cc375a63fff9d684e372ddb432df7530352b7246e456d6b8d48da91ebd6a09f",
+    "sp600": "729518a6c934fb4cd658f88c92072db9477e6ecd9d3d931823ca249253c5d896",
+    "claims": "5004a22e2e40ba4d655bc866fa3df6db889d157de779a1ad0458e1a92a309d45",
+    "input_audit": "638ea8fb4d0e62fa9914331510b196015e36730665ddc13300567d5884ec17bd"
+  }
+}

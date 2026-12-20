@@ -1,0 +1,4 @@
+symbol,halt_date,halt_time,resume_date,resume_trade_time,reason_code,feed
+SPN,2019-09-26,14:20:44,,,T1,nyse
+AMAG,2019-10-29,06:59:48,2019-10-30,07:10:00,T1,nyse
+DF,2019-11-12,07:02:20,,,T1,nyse

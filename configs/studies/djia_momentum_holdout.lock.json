@@ -1,0 +1,19 @@
+{
+  "study_id": "djia_momentum_holdout_2025_v1",
+  "protocol_sha256": "26d8562896fe2186ed94aa619bf274684c67227c15b8fcb839ed30665a0aa059",
+  "inference_lock_sha256": "f4fe5f6eb51718cc593ab672acbdb39e7c38e2de9cb4a476275c1a93ba1e9a16",
+  "prior_results_sha256": "6384423f23d96afb4992bbb535762bc83e0f7f11fdceb09e439fd4bcaa97ebfe",
+  "prior_comparisons_sha256": "91617f7f223c8f14df92d8a57ee5a04d0a8a05e62e5b6fb6d8dc6fc15405c8cc",
+  "source_snapshot_sha256": "82160bf6f38701b5a8c5cec883c87eb6156dfa79b79ba5b0ca457524619485aa",
+  "inputs_sha256": {
+    "memberships": "c5a758dacd1e162b5d08f5119d752ec27b17bda988afc67cb99d7cffee8344d2",
+    "data": "9c7e651417226626dd5b6664ae29c78240f7f74374a47afd1317f0458df1c30d",
+    "benchmark": "2a11b870cf9d87b54564432a306a2a92fb0d1bae929f9c8334252b3f71fdd951"
+  },
+  "bootstrap_starts_sha256": {
+    "20": "01a153ef5fc9791f0c472424948dcdd389d5a53b7433666bf196cf6e78b043b2",
+    "40": "788a8c44f91358554ad3c5d1eb6e90b810994c653cf837224083a992a5ce2e64",
+    "60": "fb6644022b0c7283f671bef56dee049bb76adc43586f92926f3dd058a60ff10d"
+  },
+  "permutation_sha256": "8290057d75e6267a45a96302edffd8d5661ea5397a3d59168b2ab9ec26263a02"
+}

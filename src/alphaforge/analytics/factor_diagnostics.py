@@ -1204,6 +1204,9 @@ def _compute_ic_from_usable(
     method: str,
 ) -> float:
     """Compute one cross-sectional IC value from already filtered rows."""
+    # A flat signal or return has zero dispersion even when the sample is large.
+    if usable[signal_column].nunique() < 2 or usable[forward_return_column].nunique() < 2:
+        return math.nan
     if method == "pearson":
         return usable[signal_column].corr(usable[forward_return_column])
     ranked_signal = usable[signal_column].rank(method="average")

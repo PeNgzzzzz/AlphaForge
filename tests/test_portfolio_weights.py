@@ -12,6 +12,29 @@ from alphaforge.portfolio import (
 )
 
 
+@pytest.mark.parametrize("column", ["signal_score", "position_cap"])
+def test_nonfinite_ranking_and_cap_inputs_are_rejected(column: str) -> None:
+    frame = _panel_with_signal([("2024-01-02", "A", 1.0), ("2024-01-02", "B", 2.0)])
+    frame["position_cap"] = 0.6
+    frame.loc[0, column] = float("inf")
+    with pytest.raises(PortfolioConstructionError, match=column):
+        build_long_only_weights(frame, score_column="signal_score", top_n=1,
+                                position_cap_column="position_cap")
+
+
+@pytest.mark.parametrize("builder", [build_long_only_weights, build_long_short_weights])
+@pytest.mark.parametrize("output", ["signal_score", "cap", "sector", "beta", "close"])
+def test_weight_output_cannot_erase_a_ranking_constraint_or_price(builder, output: str) -> None:
+    frame = _panel_with_signal([("2024-01-02", "A", 0.3), ("2024-01-02", "B", 0.8)])
+    frame = frame.assign(cap=1.0, sector="tech", beta=[0.1, 0.2])
+    with pytest.raises(PortfolioConstructionError, match="weight_column"):
+        builder(
+            frame, score_column="signal_score", top_n=1, weight_column=output,
+            position_cap_column="cap", group_column="sector", max_group_weight=1.,
+            factor_exposure_bounds=[("beta", None, 0.5)],
+        )
+
+
 def test_build_long_only_weights_equal_weight_top_selection() -> None:
     """Long-only equal weights should allocate across the top-ranked names."""
     frame = _panel_with_signal(

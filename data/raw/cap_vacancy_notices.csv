@@ -1,0 +1,502 @@
+effective_date,index_name,symbol,is_member,table_row,issuer
+2018-01-03,SP400,HII,False,8,Huntington Ingalls Industries
+2018-01-03,SP400,SGMS,True,7,Scientific Games
+2018-01-03,SP500,HII,True,3,Huntington Ingalls Industries
+2018-01-03,SP600,SGMS,False,12,Scientific Games
+2018-01-03,SP600,UCTT,True,11,Ultra Clean Holdings
+2018-01-17,SP600,BOBE,False,4,Bob Evans
+2018-01-17,SP600,TVPT,True,3,Travelport Worldwide
+2018-02-01,SP600,TIME,False,4,Time
+2018-02-01,SP600,EXTR,True,3,Extreme Networks
+2018-02-02,SP600,BKMU,False,8,Bank Mutual
+2018-02-02,SP600,PMT,True,7,PennyMac Mortgage
+2018-02-05,SP400,BWLD,False,12,Buffalo Wild Wings
+2018-02-05,SP400,HCSG,True,11,Healthcare Services
+2018-02-05,SP600,HCSG,False,16,Healthcare Services
+2018-02-05,SP600,GNBC,True,15,Green Bancorp
+2018-02-12,SP600,CUDA,False,4,Barracuda Networks
+2018-02-12,SP600,JRVR,True,3,James River
+2018-02-13,SP400,CAA,False,8,CalAtlantic Group
+2018-02-13,SP400,BYD,True,7,Boyd Gaming
+2018-02-13,SP600,BYD,False,12,Boyd Gaming
+2018-02-13,SP600,REI,True,11,Ring Energy
+2018-02-14,SP600,SCMP,False,16,Sucampo Pharmaceuticals
+2018-02-14,SP600,EVTC,True,15,EVERTEC
+2018-02-21,SP600,DEL,False,4,Deltic Timber
+2018-02-21,SP600,SBCF,True,3,Seacoast Banking
+2018-03-07,SP400,IPGP,False,8,IPG Photonics
+2018-03-07,SP400,ALE,True,7,ALLETE
+2018-03-07,SP500,SNI,False,4,Scripps Networks Interactive
+2018-03-07,SP500,IPGP,True,3,IPG Photonics
+2018-03-07,SP600,ALE,False,12,ALLETE
+2018-03-07,SP600,NYMT,True,11,New York Mortgage Trust
+2018-03-08,SP400,BIVV,False,16,Bioverativ
+2018-03-08,SP400,TREE,True,15,LendingTree
+2018-03-08,SP600,TREE,False,20,LendingTree
+2018-03-08,SP600,FNSR,True,19,Finisar
+2018-03-09,SP600,GNCMA,False,24,GCI Liberty
+2018-03-09,SP600,GNL,True,23,Global Net Lease
+2018-03-12,SP600,CCC,False,4,Calgon Carbon
+2018-03-12,SP600,FORM,True,3,FormFactor
+2018-03-19,SP400,AVP,False,19,Avon Products
+2018-03-19,SP400,DF,False,18,Dean Foods
+2018-03-19,SP400,OMI,False,20,Owens & Minor
+2018-03-19,SP400,SIVB,False,17,SVB Financial Group
+2018-03-19,SP400,TTWO,False,16,Take-Two Interactive Software
+2018-03-19,SP400,CHK,True,13,Chesapeake Energy
+2018-03-19,SP400,CMD,True,14,Cantel Medical
+2018-03-19,SP400,ICUI,True,15,ICU Medical
+2018-03-19,SP400,PDCO,True,12,Patterson Companies
+2018-03-19,SP400,SIG,True,11,Signet Jewelers
+2018-03-19,SP500,CHK,False,8,Chesapeake Energy
+2018-03-19,SP500,PDCO,False,7,Patterson Companies
+2018-03-19,SP500,SIG,False,6,Signet Jewelers
+2018-03-19,SP500,NKTR,True,5,Nektar Therapeutics
+2018-03-19,SP500,SIVB,True,4,SVB Financial Group
+2018-03-19,SP500,TTWO,True,3,Take-Two Interactive Software
+2018-03-19,SP600,CMD,False,27,Cantel Medical
+2018-03-19,SP600,ICUI,False,28,ICU Medical
+2018-03-19,SP600,NKTR,False,26,Nektar Therapeutics
+2018-03-19,SP600,AVP,True,24,Avon Products
+2018-03-19,SP600,DF,True,23,Dean Foods
+2018-03-19,SP600,OMI,True,25,Owens & Minor
+2018-03-26,SP400,LNCE,False,4,Snyder's-Lance
+2018-03-26,SP400,EVR,True,3,Evercore
+2018-03-26,SP600,EVR,False,8,Evercore
+2018-03-26,SP600,MGPI,True,7,MGP Ingredients
+2018-04-02,SP600,AFAM,False,12,Almost Family
+2018-04-02,SP600,TRHC,True,11,Tabula Rasa HealthCare
+2018-04-04,SP400,MSCI,False,8,MSCI
+2018-04-04,SP400,LITE,True,7,Lumentum Holdings
+2018-04-04,SP500,CSRA,False,4,CSRA
+2018-04-04,SP500,MSCI,True,3,MSCI
+2018-04-04,SP600,LITE,False,12,Lumentum Holdings
+2018-04-04,SP600,CJ,True,11,C&J Energy Services
+2018-04-19,SP400,DST,False,4,DST Systems
+2018-04-19,SP400,FIVE,True,3,Five Below
+2018-04-19,SP600,FIVE,False,10,Five Below
+2018-04-19,SP600,PUMP,True,9,ProPetro Holding
+2018-05-01,SP400,WPG,False,4,Washington Prime Group
+2018-05-01,SP400,OAS,True,3,Oasis Petroleum
+2018-05-01,SP600,BH,False,8,Biglari Holdings
+2018-05-01,SP600,WPG,True,7,Washington Prime Group
+2018-05-02,SP400,KN,False,4,Knowles
+2018-05-02,SP400,NVT,True,3,nVent Electric
+2018-05-02,SP600,DHX,False,8,DHI Group
+2018-05-02,SP600,KN,True,7,Knowles
+2018-05-10,SP400,DBD,False,4,Diebold Nixdorf
+2018-05-10,SP400,DDD,False,4,3D Systems
+2018-05-10,SP400,APY,True,3,Apergy
+2018-05-10,SP400,MDR,True,3,McDermott International
+2018-05-10,SP600,IPXL,False,8,Impax Laboratories
+2018-05-10,SP600,MDR,False,8,McDermott International
+2018-05-10,SP600,DBD,True,7,Diebold Nixdorf
+2018-05-10,SP600,DDD,True,7,3D Systems
+2018-05-15,SP600,SNCR,False,4,Synchronoss Technologies
+2018-05-15,SP600,REGI,True,3,Renewable Energy Group
+2018-05-31,SP400,ABMD,False,12,ABIOMED
+2018-05-31,SP400,MSCC,False,11,Microsemi
+2018-05-31,SP400,PRAH,True,10,PRA Health Sciences
+2018-05-31,SP400,WYN,True,9,Wyndham Worldwide
+2018-05-31,SP500,WYN,False,4,Wyndham Worldwide
+2018-05-31,SP500,ABMD,True,3,ABIOMED
+2018-06-01,SP400,WH,True,17,Wyndham Hotels & Resorts
+2018-06-04,SP400,GME,False,23,GameStop
+2018-06-04,SP400,ODP,False,24,Office Depot
+2018-06-04,SP400,PRSP,True,22,Perspecta
+2018-06-04,SP600,FRED,False,31,Fred's
+2018-06-04,SP600,RRTS,False,32,Roadrunner Transportation Systems
+2018-06-04,SP600,GME,True,29,GameStop
+2018-06-04,SP600,ODP,True,30,Office Depot
+2018-06-05,SP400,GXP,False,13,Great Plains Energy
+2018-06-05,SP400,WR,False,12,Westar Energy
+2018-06-05,SP400,IART,True,11,Integra Lifesciences Holdings
+2018-06-05,SP400,NAVI,True,10,Navient
+2018-06-05,SP500,NAVI,False,4,Navient
+2018-06-05,SP500,WR,True,3,Evergy (renamed from Westar Energy)
+2018-06-05,SP600,IART,False,20,Integra Lifesciences Holdings
+2018-06-05,SP600,AMBC,True,19,Ambac Financial Group
+2018-06-07,SP500,MON,False,8,Monsanto
+2018-06-07,SP500,TWTR,True,7,Twitter
+2018-06-07,SP600,BGC,False,12,General Cable
+2018-06-07,SP600,RGNX,True,11,REGENXBIO
+2018-06-11,SP400,OA,False,4,Orbital ATK
+2018-06-11,SP400,OLLI,True,3,Ollie's Bargain Outlet Holdings
+2018-06-11,SP600,OLLI,False,8,Ollie's Bargain Outlet Holdings
+2018-06-11,SP600,BHLB,True,7,Berkshire Hills Bancorp
+2018-06-18,SP400,BR,False,14,Broadridge Financial Solutions
+2018-06-18,SP400,CTB,False,16,Cooper Tire & Rubber
+2018-06-18,SP400,ENDP,False,15,Endo International
+2018-06-18,SP400,HFC,False,13,HollyFrontier
+2018-06-18,SP400,AYI,True,9,Acuity Brands
+2018-06-18,SP400,CHE,True,11,Chemed
+2018-06-18,SP400,HAE,True,12,Haemonetics
+2018-06-18,SP400,RRC,True,10,Range Resources
+2018-06-18,SP500,AYI,False,5,Acuity Brands
+2018-06-18,SP500,RRC,False,6,Range Resources
+2018-06-18,SP500,BR,True,4,Broadridge Financial Solutions
+2018-06-18,SP500,HFC,True,3,HollyFrontier
+2018-06-18,SP600,CHE,False,22,Chemed
+2018-06-18,SP600,FINL,False,24,The Finish Line
+2018-06-18,SP600,HAE,False,23,Haemonetics
+2018-06-18,SP600,CTB,True,20,Cooper Tire & Rubber
+2018-06-18,SP600,ENDP,True,19,Endo International
+2018-06-18,SP600,FSB,True,21,Franklin Financial Network
+2018-06-20,SP500,TWX,False,8,Time Warner
+2018-06-20,SP500,FLT,True,7,FleetCor Technologies
+2018-06-22,SP600,ALOG,False,12,Analogic
+2018-06-22,SP600,PVAC,True,11,Penn Virginia
+2018-07-02,SP400,CPRT,False,8,Copart
+2018-07-02,SP400,EXEL,True,7,Exelixis
+2018-07-02,SP500,DPS,False,4,Dr Pepper Snapple
+2018-07-02,SP500,CPRT,True,3,Copart
+2018-07-02,SP600,KND,False,4,Kindred Healthcare
+2018-07-02,SP600,HFWA,True,3,Heritage Financial
+2018-07-06,SP600,IPCC,False,4,Infinity Property & Casualty
+2018-07-06,SP600,PFBC,True,3,Preferred Bank
+2018-07-11,SP400,WGL,False,4,WGL Holdings
+2018-07-11,SP400,VC,True,3,Visteon
+2018-07-25,SP600,FNGN,False,4,Financial Engines
+2018-07-25,SP600,RWT,True,3,Redwood Trust
+2018-08-01,SP400,QCP,False,4,Quality Care Properties
+2018-08-01,SP400,WWE,True,3,World Wresting Entertainment
+2018-08-01,SP600,CPLA,False,4,Capella Education
+2018-08-01,SP600,WWE,False,8,World Wresting Entertainment
+2018-08-01,SP600,BCEI,True,3,Bonanza Creek
+2018-08-01,SP600,GPMT,True,7,Granite Point Mortgage Trust
+2018-08-06,SP600,ABAX,False,4,Abaxis
+2018-08-06,SP600,TBK,True,3,Triumph Bancorp
+2018-08-20,SP400,PAY,False,4,VeriFone Systems
+2018-08-20,SP400,ERI,True,3,Eldorado Resorts
+2018-08-22,SP400,DCT,False,10,DCT Industrial Trust
+2018-08-22,SP400,ADNT,True,9,Adient
+2018-08-27,SP600,SHLM,False,4,A. Schulman
+2018-08-27,SP600,SMCI,False,4,Super Micro Computer
+2018-08-27,SP600,ICHR,True,3,Ichor Holdings
+2018-08-27,SP600,STAR,True,3,iStar
+2018-08-28,SP500,GGP,False,8,GGP
+2018-08-28,SP500,ANET,True,7,Arista Networks
+2018-09-04,SP400,ILG,False,4,ILG
+2018-09-04,SP400,VAC,True,3,Marriot Vacations Worldwide
+2018-09-04,SP600,VAC,False,10,Marriot Vacations Worldwide
+2018-09-04,SP600,UIS,True,9,Unisys
+2018-09-17,SP400,WCG,False,8,WellCare Health Plans
+2018-09-17,SP400,HQY,True,7,HealthEquity
+2018-09-17,SP500,XL,False,4,XL Group
+2018-09-17,SP500,WCG,True,3,WellCare Health Plans
+2018-09-17,SP600,HQY,False,12,HealthEquity
+2018-09-17,SP600,LPI,True,11,Laredo Petroleum
+2018-09-18,SP400,KLXI,False,4,KLX
+2018-09-18,SP400,WTW,True,3,Weight Watchers International
+2018-09-18,SP600,FTD,False,8,FTD Companies
+2018-09-18,SP600,KLXE,True,7,KLX Energy Services
+2018-09-20,SP400,EDR,False,4,Education Realty Trust
+2018-09-20,SP400,RLGY,True,3,Realogy Holdings
+2018-10-01,SP400,ROL,False,8,Rollins
+2018-10-01,SP400,INGN,True,7,Inogen
+2018-10-01,SP500,ANDV,False,4,Andeavor
+2018-10-01,SP500,ROL,True,3,Rollins
+2018-10-01,SP600,INGN,False,12,Inogen
+2018-10-01,SP600,VNDA,True,11,Vanda Pharmaceuticals
+2018-10-02,SP600,ACET,False,16,Aceto
+2018-10-02,SP600,GTX,True,15,Garrett Motion
+2018-10-10,SP400,CVG,False,4,Convergys
+2018-10-10,SP400,PENN,True,3,Penn National Gaming
+2018-10-10,SP600,PENN,False,8,Penn National Gaming
+2018-10-10,SP600,CHEF,True,7,The Chefs' Warehouse
+2018-10-11,SP400,FTNT,False,16,Fortinet
+2018-10-11,SP400,ASGN,True,15,ASGN
+2018-10-11,SP500,EVHC,False,12,Envision Healthcare
+2018-10-11,SP500,FTNT,True,11,Fortinet
+2018-10-11,SP600,ASGN,False,20,ASGN
+2018-10-11,SP600,VBTX,True,19,Veritex Holdings
+2018-10-23,SP600,PERY,False,6,Perry Ellis International
+2018-10-23,SP600,SVU,False,5,SUPERVALU
+2018-10-23,SP600,FBC,True,3,Flagstar Bancorp
+2018-10-23,SP600,TTGT,True,4,TechTarget
+2018-10-30,SP400,AKRX,False,4,Akorn
+2018-10-30,SP400,REZI,True,3,Resideo Technologies
+2018-10-30,SP600,BGFV,False,8,Big 5 Sporting Goods
+2018-10-30,SP600,AKRX,True,7,Akorn
+2018-11-05,SP600,KS,False,4,KapStone Paper and Packaging
+2018-11-05,SP600,ACA,True,3,Arcosa
+2018-11-06,SP400,KEYS,False,12,Keysight Technologies
+2018-11-06,SP400,LGND,True,11,Ligand Pharmaceuticals
+2018-11-06,SP500,CA,False,8,CA
+2018-11-06,SP500,KEYS,True,7,Keysight Technologies
+2018-11-06,SP600,LGND,False,16,Ligand Pharmaceuticals
+2018-11-06,SP600,MMI,True,15,Marcus & Millichap
+2018-11-12,SP400,UNFI,False,4,United Natural Foods
+2018-11-12,SP400,MTZ,True,3,MasTec
+2018-11-12,SP600,MDXG,False,8,MiMedx Group
+2018-11-12,SP600,UNFI,True,7,United Natural Foods
+2018-11-13,SP400,JKHY,False,17,Jack Henry
+2018-11-13,SP400,EQT,True,15,EQT
+2018-11-13,SP400,ETRN,True,16,Equitrans Midstream Corp
+2018-11-13,SP500,EQT,False,12,EQT
+2018-11-13,SP500,JKHY,True,11,Jack Henry
+2018-11-14,SP400,SPN,False,20,Superior Energy Services
+2018-11-14,SP600,FTK,False,24,Flotek Industries
+2018-11-14,SP600,SPN,True,23,Superior Energy Services
+2018-11-19,SP400,LPNT,False,4,LifePoint Health
+2018-11-19,SP400,NSP,True,3,Insperity
+2018-11-19,SP600,NSP,False,8,Insperity
+2018-11-19,SP600,EGBN,True,7,Eagle Bancorp
+2018-12-03,SP400,EGN,False,15,Energen
+2018-12-03,SP400,LHO,False,16,LaSalle Hotel Properties
+2018-12-03,SP400,LW,False,14,Lamb Weston Holdings
+2018-12-03,SP400,CACI,True,11,CACI International
+2018-12-03,SP400,PEB,True,13,Pebblebrook Hotel Trust
+2018-12-03,SP400,SRCL,True,12,Stericycle
+2018-12-03,SP500,AET,False,7,Aetna
+2018-12-03,SP500,COL,False,6,Rockwell Collins
+2018-12-03,SP500,SRCL,False,8,Stericycle
+2018-12-03,SP500,FANG,True,5,Diamondback Energy
+2018-12-03,SP500,LW,True,3,Lamb Weston Holdings
+2018-12-03,SP500,MXIM,True,4,Maxim Integrated Products
+2018-12-03,SP600,CACI,False,20,CACI International
+2018-12-03,SP600,ADUS,True,19,Addus HomeCare
+2019-01-03,SP600,CLD,False,5,Cloud Peak
+2019-01-03,SP600,FRAN,False,6,Francesca's Holdings
+2019-01-03,SP600,ARLO,True,3,Arlo Technologies
+2019-01-03,SP600,CRCM,True,4,Care.com
+2019-01-14,SP600,EGL,False,4,Engility Holdings
+2019-01-14,SP600,NEO,True,3,NeoGenomics
+2019-01-18,SP400,TFX,False,8,Teleflex
+2019-01-18,SP400,GDOT,True,7,Green Dot
+2019-01-18,SP500,PCG,False,4,PG&E
+2019-01-18,SP500,TFX,True,3,Teleflex
+2019-01-18,SP600,GDOT,False,12,Green Dot
+2019-01-18,SP600,MERC,True,11,Mercer International
+2019-02-04,SP400,DRQ,False,4,Dril-Quip
+2019-02-04,SP400,CZR,True,3,Caesars Entertainment
+2019-02-04,SP600,ESIO,False,10,Electro Scientific Industries
+2019-02-04,SP600,ESND,False,9,Essendant
+2019-02-04,SP600,CONN,True,8,Conn's
+2019-02-04,SP600,DRQ,True,7,Dril-Quip
+2019-02-06,SP400,VVC,False,4,Vectren
+2019-02-06,SP400,BRX,True,3,Brixmor Property Group
+2019-02-11,SP400,DNB,False,4,Dun & Bradstreet
+2019-02-11,SP400,CVET,True,3,Covetrus
+2019-02-15,SP400,ATO,False,10,Atmos Energy
+2019-02-15,SP400,SR,True,9,Spire
+2019-02-15,SP500,NFX,False,4,Newfield Exploration
+2019-02-15,SP500,ATO,True,3,Atmos Energy
+2019-02-15,SP600,SR,False,16,Spire
+2019-02-15,SP600,NRE,True,15,NorthStar Realty Europe
+2019-02-21,SP400,AHL,False,4,Aspen Insurance Holdings
+2019-02-21,SP400,AMED,True,3,Amedisys
+2019-02-21,SP600,AMED,False,8,Amedisys
+2019-02-21,SP600,IIPR,True,7,Innovative Industrial Properties
+2019-02-27,SP400,WAB,False,8,Wabtec
+2019-02-27,SP400,GT,True,7,Goodyear Tire & Rubber
+2019-02-27,SP500,GT,False,4,Goodyear Tire & Rubber
+2019-02-27,SP500,WAB,True,3,Wabtec
+2019-03-05,SP600,BRS,False,4,Bristow Group
+2019-03-05,SP600,LTHM,True,3,Livent Corp
+2019-03-07,SP600,ITG,False,4,Investment Technology Group
+2019-03-07,SP600,WRE,True,3,Washington REIT
+2019-03-11,SP600,NTRI,False,8,Nutrisystem
+2019-03-11,SP600,CSII,True,7,Cardiovascular Systems
+2019-03-18,SP400,BIG,False,6,Big Lots
+2019-03-18,SP400,DO,False,5,Diamond Offshore Drilling
+2019-03-18,SP400,ESL,False,4,Esterline Technologies
+2019-03-18,SP400,CFX,True,4,Colfax
+2019-03-18,SP400,NGVT,True,3,Ingevity
+2019-03-18,SP400,XPO,True,3,XPO Logistics
+2019-03-18,SP600,MHLD,False,13,Maiden Holdings
+2019-03-18,SP600,NGVT,False,8,Ingevity
+2019-03-18,SP600,QHC,False,14,Quorum Health
+2019-03-18,SP600,BIG,True,12,Big Lots
+2019-03-18,SP600,DO,True,11,Diamond Offshore Drilling
+2019-03-18,SP600,WLL,True,7,Whiting Petroleum
+2019-03-19,SP500,FOX-NEW,True,3,Fox
+2019-03-19,SP500,FOXA-NEW,True,3,Fox
+2019-03-20,SP500,FOX,False,7,Twenty-First Century Fox
+2019-03-20,SP500,FOXA,False,7,Twenty-First Century Fox
+2019-03-22,SP400,MBFI,False,4,MB Financial
+2019-03-22,SP400,FFIN,True,3,First Financial
+2019-03-22,SP600,FFIN,False,8,First Financial
+2019-03-22,SP600,FOE,True,7,Ferro
+2019-04-01,SP400,IDTI,False,4,Integrated Device
+2019-04-01,SP400,TREX,True,3,Trex Company
+2019-04-01,SP600,TREX,False,10,Trex Company
+2019-04-01,SP600,XHR,True,9,Xenia Hotels & Resorts
+2019-04-02,SP500,DOW,True,15,Dow
+2019-04-03,SP400,PBI,False,37,Pitney Bowes
+2019-04-03,SP400,BHF,True,36,Brighthouse Financial
+2019-04-03,SP500,BHF,False,26,Brighthouse Financial
+2019-04-03,SP600,CRR,False,43,Carbo Ceramics
+2019-04-03,SP600,PBI,True,42,Pitney Bowes
+2019-04-11,SP400,ARRS,False,5,ARRIS International
+2019-04-11,SP400,RDC,False,6,Rowan Companies
+2019-04-11,SP400,PSB,True,4,PS Business Parks
+2019-04-11,SP400,SMTC,True,3,Semtech
+2019-04-11,SP600,PSB,False,14,PS Business Parks
+2019-04-11,SP600,SMTC,False,13,Semtech
+2019-04-11,SP600,BOOT,True,12,Boot Barn Holdings
+2019-04-11,SP600,CCS,True,11,Century Communities
+2019-04-18,SP600,BEL,False,4,Belmond
+2019-04-18,SP600,BOOM,True,3,DMC Global
+2019-05-07,SP400,ULTI,False,4,Ultimate Software Group
+2019-05-07,SP400,EGP,True,3,EastGroup Properties
+2019-05-07,SP600,EGP,False,8,EastGroup Properties
+2019-05-07,SP600,GMS,True,7,GMS
+2019-05-24,SP600,NAVG,False,6,The Navigators Group
+2019-05-24,SP600,ORN,False,5,Orion Group
+2019-05-24,SP600,ARWR,True,4,Arrowhead Pharmaceuticals
+2019-05-24,SP600,KTB,True,3,Kontoor Brands
+2019-06-03,SP500,CTVA,True,7,Corteva
+2019-06-03,SP600,TVPT,False,4,Travelport Worldwide
+2019-06-03,SP600,BLMN,True,3,Bloomin' Brands
+2019-06-04,SP400,RLGY,False,14,Realogy
+2019-06-04,SP400,FLR,True,13,Fluor
+2019-06-04,SP500,FLR,False,10,Fluor
+2019-06-04,SP600,PES,False,18,Pioneer Energy Services
+2019-06-04,SP600,RLGY,True,17,Realogy
+2019-06-07,SP400,BMS,False,8,Bemis
+2019-06-07,SP400,MAT,True,7,Mattel
+2019-06-07,SP500,MAT,False,4,Mattel
+2019-06-07,SP500,BMS,True,3,Bemis
+2019-07-01,SP400,MKTX,False,8,MarketAxess Holdings
+2019-07-01,SP400,AAXN,True,7,Axon Enterprise
+2019-07-01,SP500,LLL,False,4,L3 Technologies
+2019-07-01,SP500,MKTX,True,3,MarketAxess Holdings
+2019-07-01,SP600,AAXN,False,13,Axon Enterprise
+2019-07-01,SP600,LION,False,14,Fidelity Southern
+2019-07-01,SP600,MLAB,True,11,Mesa Laboratories
+2019-07-01,SP600,USNA,True,12,USANA Health
+2019-07-02,SP600,HF,False,18,HFF
+2019-07-02,SP600,XNCR,True,17,Xencor
+2019-07-09,SP400,SM,False,4,SM Energy
+2019-07-09,SP400,SRC,True,3,Spirit Realty Capital
+2019-07-09,SP600,LABL,False,8,Multi-Color
+2019-07-09,SP600,SM,True,7,SM Energy
+2019-07-15,SP500,RHT,False,4,Red Hat
+2019-07-15,SP500,TMUS,True,3,T-Mobile US
+2019-07-29,SP600,EFII,False,4,Electronics For Imaging
+2019-07-29,SP600,GHDX,True,3,Genomic Health
+2019-08-01,SP400,TCF,False,4,TCF Financial
+2019-08-01,SP400,TTEK,True,3,Tetra Tech
+2019-08-01,SP600,TTEK,False,8,Tetra Tech
+2019-08-01,SP600,VGR,True,7,Vector Group
+2019-08-06,SP600,CTRL,False,4,Control4
+2019-08-06,SP600,RES,True,3,RPC
+2019-08-07,SP600,BKS,False,4,Barnes & Noble
+2019-08-07,SP600,FIZZ,True,3,National Beverage
+2019-08-09,SP400,IEX,False,16,IDEX
+2019-08-09,SP400,LDOS,False,15,Leidos Holdings
+2019-08-09,SP400,FL,True,14,Foot Locker
+2019-08-09,SP400,GRUB,True,13,Grubhub
+2019-08-09,SP500,APC,False,9,Anadarko Petroleum
+2019-08-09,SP500,FL,False,10,Foot Locker
+2019-08-09,SP500,IEX,True,8,IDEX
+2019-08-09,SP500,LDOS,True,7,Leidos Holdings
+2019-08-30,SP600,WAGE,False,4,WageWorks
+2019-08-30,SP600,TSE,True,3,Trinseo
+2019-09-18,SP400,INGN,False,4,Inogen
+2019-09-18,SP400,PK,True,3,Park Hotels & Resorts
+2019-09-18,SP600,CHSP,False,8,Chesapeake Lodging Trust
+2019-09-18,SP600,INGN,True,7,Inogen
+2019-09-23,SP400,CARS,False,19,Cars.com
+2019-09-23,SP400,ESV,False,17,Valaris
+2019-09-23,SP400,MDR,False,18,McDermott International
+2019-09-23,SP400,MIK,False,15,The Michaels Companies
+2019-09-23,SP400,MNK,False,20,Mallinckrodt
+2019-09-23,SP400,QEP,False,16,QEP Resources
+2019-09-23,SP400,RRC,False,13,Range Resources
+2019-09-23,SP400,SIG,False,12,Signet Jewelers
+2019-09-23,SP400,TUP,False,14,Tupperware Brands
+2019-09-23,SP400,AM,True,9,Antero Midstream
+2019-09-23,SP400,ETSY,True,6,Etsy
+2019-09-23,SP400,FCFS,True,5,FirstCash
+2019-09-23,SP400,KAR,True,8,KAR Auction Services
+2019-09-23,SP400,OC,True,10,Owens Corning
+2019-09-23,SP400,PEN,True,11,Penumbra
+2019-09-23,SP400,PPC,True,7,Pilgrim's Pride
+2019-09-23,SP400,RGEN,True,4,Repligen
+2019-09-23,SP400,SIGI,True,3,Selective Insurance Group
+2019-09-23,SP500,TSS,False,4,Total System Services
+2019-09-23,SP500,CDW,True,3,CDW Corp
+2019-09-23,SP600,ASNA,False,39,Ascena Retail Group
+2019-09-23,SP600,FCFS,False,35,FirstCash
+2019-09-23,SP600,KIRK,False,36,Kirkland's
+2019-09-23,SP600,KOPN,False,42,Kopin
+2019-09-23,SP600,LKSD,False,38,LSC Communications
+2019-09-23,SP600,NLS,False,37,Nautilus Group
+2019-09-23,SP600,RGEN,False,34,Repligen
+2019-09-23,SP600,SIGI,False,33,Selective Insurance Group
+2019-09-23,SP600,SPN,False,41,Superior Energy Services
+2019-09-23,SP600,SUP,False,40,Superior Industries
+2019-09-23,SP600,CADE,True,31,Cadence Bancorporation
+2019-09-23,SP600,ESV,True,28,Valaris
+2019-09-23,SP600,GCP,True,32,GCP Applied Technologies
+2019-09-23,SP600,HCC,True,30,Warrior Met Coal
+2019-09-23,SP600,MDR,True,29,McDermott International
+2019-09-23,SP600,MIK,True,26,The Michaels Companies
+2019-09-23,SP600,QEP,True,27,QEP Resources
+2019-09-23,SP600,RRC,True,24,Range Resources
+2019-09-23,SP600,SIG,True,23,Signet Jewelers
+2019-09-23,SP600,TUP,True,25,Tupperware Brands
+2019-09-26,SP400,CPE,False,10,Callon Petroleum
+2019-09-26,SP400,NVR,False,9,NVR
+2019-09-26,SP400,IIVI,True,8,II-VI
+2019-09-26,SP400,JEF,True,7,Jefferies Financial Group
+2019-09-26,SP500,JEF,False,4,Jefferies Financial Group
+2019-09-26,SP500,NVR,True,3,NVR
+2019-09-26,SP600,FNSR,False,16,Finisar
+2019-09-26,SP600,IIVI,False,15,II-VI
+2019-09-26,SP600,CPE,True,13,Callon Petroleum
+2019-09-26,SP600,PSMT,True,14,PriceSmart
+2019-09-30,SP600,CRAY,False,5,Cray
+2019-09-30,SP600,NRE,False,6,NorthStar Realty Europe
+2019-09-30,SP600,SFLY,False,4,Shutterfly
+2019-09-30,SP600,FDP,True,3,Fresh Del Monte Produce
+2019-09-30,SP600,JAG,True,4,Jagged Peak Energy
+2019-09-30,SP600,PCRX,True,3,Pacira BioSciences
+2019-10-01,SP600,PNTG,True,3,The Pennant Group
+2019-10-02,SP600,GIFI,False,6,Gulf Island Fabrication
+2019-10-03,SP400,BID,False,14,Sotheby's
+2019-10-03,SP400,NKTR,True,13,Nektar Therapeutics
+2019-10-03,SP500,NKTR,False,10,Nektar Therapeutics
+2019-10-03,SP500,LVS,True,9,Las Vegas Sands
+2019-10-08,SP400,VSM,False,4,Versum Materials
+2019-10-08,SP400,MRCY,True,3,Mercury Systems
+2019-10-08,SP600,MRCY,False,8,Mercury Systems
+2019-10-08,SP600,CLF,True,7,Cleveland-Cliffs
+2019-10-11,SP600,NCI,False,12,Navigant Consulting
+2019-10-11,SP600,TYPE,False,4,Monotype Imaging Holdings
+2019-10-11,SP600,ABTX,True,3,Allegiance Bancshares
+2019-10-11,SP600,EPRT,True,11,Essential Properties Realty Trust
+2019-10-18,SP400,ISCA,False,4,International Speedway
+2019-10-18,SP400,SEDG,True,3,SolarEdge Technologies
+2019-10-18,SP600,SEDG,False,10,SolarEdge Technologies
+2019-10-18,SP600,GLUU,True,9,Glu Mobile
+2019-10-28,SP600,RTEC,False,4,Rudolph Technologies
+2019-10-28,SP600,HNGR,True,3,Hanger
+2019-10-30,SP400,MDSO,False,4,Medidata Solutions
+2019-10-30,SP400,FCN,True,3,FTI Consulting
+2019-10-30,SP600,FCN,False,8,FTI Consulting
+2019-10-30,SP600,KREF,True,7,KKR Real Estate Finance Trust
+2019-11-01,SP600,CJ,False,6,C&J Energy Services
+2019-11-01,SP600,LTXB,False,5,LegacyTexas Financial Group
+2019-11-01,SP600,FG,True,3,FGL Holdings
+2019-11-01,SP600,TALO,True,4,Talos Energy
+2019-11-05,SP400,CVET,False,6,Covetrus
+2019-11-05,SP400,OII,False,5,Oceaneering International
+2019-11-05,SP400,BJ,True,4,BJ's Wholesale Club Holdings
+2019-11-05,SP400,CDAY,True,3,Ceridian HCM Holding
+2019-11-05,SP600,ASRT,False,12,Assertio Therapeutics
+2019-11-05,SP600,TTS,False,11,Tile Shop Holdings
+2019-11-05,SP600,CVET,True,10,Covetrus
+2019-11-05,SP600,OII,True,9,Oceaneering International
+2019-11-08,SP600,GHDX,False,4,Genomic Health
+2019-11-08,SP600,SHEN,True,3,Shenandoah Telecommunications
+2019-11-18,SP600,DF,False,4,Dean Foods
+2019-11-18,SP600,KNSL,True,3,Kinsale Capital
+2019-11-20,SP600,GCI,False,4,Gannett
+2019-11-20,SP600,RDNT,True,3,RadNet
+2019-11-21,SP500,CELG,False,8,Celgene
+2019-11-21,SP500,NOW,True,7,ServiceNow
+2019-12-03,SP600,ORIT,False,4,Oritani Financial
+2019-12-03,SP600,SAFE,True,3,Safehold

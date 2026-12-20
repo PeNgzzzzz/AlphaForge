@@ -62,6 +62,7 @@ class FeatureMetadata:
 
 def build_research_dataset_feature_metadata(
     *,
+    price_adjustment: str = "raw",
     forward_horizons: Sequence[int] = (1,),
     volatility_window: int = 20,
     average_volume_window: int = 20,
@@ -99,6 +100,12 @@ def build_research_dataset_feature_metadata(
     universe_require_tradable: bool = False,
 ) -> list[dict[str, Any]]:
     """Build JSON-friendly provenance metadata for configured dataset columns."""
+    if price_adjustment not in {"raw", "split_adjusted"}:
+        raise ValueError("price_adjustment must be 'raw' or 'split_adjusted'.")
+    split_adjusted = price_adjustment == "split_adjusted"
+    observed_close = "raw_close" if split_adjusted else "close"
+    observed_volume = "raw_volume" if split_adjusted else "volume"
+    return_close = "return_close" if split_adjusted else "close"
     horizons = _normalize_positive_int_sequence(
         forward_horizons,
         field_name="forward_horizons",
@@ -191,7 +198,7 @@ def build_research_dataset_feature_metadata(
         role="feature",
         family="return",
         source="ohlcv",
-        inputs=("close", "previous close"),
+        inputs=(return_close, f"previous {return_close}"),
         timing=_CLOSE_ANCHORED_TIMING,
         missing_policy="first observation per symbol is missing",
     )
@@ -219,7 +226,7 @@ def build_research_dataset_feature_metadata(
         role="feature",
         family="rolling_liquidity_statistic",
         source="ohlcv",
-        inputs=("volume",),
+        inputs=(observed_volume,),
         timing=_CLOSE_ANCHORED_TIMING,
         missing_policy="requires a full trailing window per symbol",
         parameters={"window": average_volume_window},
@@ -230,7 +237,7 @@ def build_research_dataset_feature_metadata(
             role="label",
             family="forward_return",
             source="ohlcv",
-            inputs=("close", f"close + {horizon} sessions"),
+            inputs=(return_close, f"{return_close} + {horizon} sessions"),
             timing="future label; not valid as a same-row feature input",
             missing_policy="tail observations per symbol are missing",
             parameters={"horizon": horizon},
@@ -238,6 +245,7 @@ def build_research_dataset_feature_metadata(
 
     _append_optional_window_features(
         add,
+        split_adjusted=split_adjusted,
         average_true_range_window=average_true_range_window,
         normalized_average_true_range_window=normalized_average_true_range_window,
         amihud_illiquidity_window=amihud_illiquidity_window,
@@ -279,7 +287,7 @@ def build_research_dataset_feature_metadata(
             role="feature",
             family="valuation",
             source="fundamentals+ohlcv",
-            inputs=(fundamental_column_name(metric_name), "close"),
+            inputs=(fundamental_column_name(metric_name), observed_close),
             timing=(
                 "next-session-safe fundamental numerator divided by same-day close"
             ),
@@ -387,7 +395,7 @@ def build_research_dataset_feature_metadata(
             role="feature",
             family="size",
             source="shares_outstanding+ohlcv",
-            inputs=("shares_outstanding", "close"),
+            inputs=("shares_outstanding", observed_close),
             timing=(
                 "effective-date-safe shares outstanding multiplied by same-day close"
             ),
@@ -430,6 +438,8 @@ def build_research_dataset_feature_metadata(
             )
         universe_source = "ohlcv+symbol_metadata"
         universe_inputs = ["lagged price/liquidity/listing-history observations"]
+        if split_adjusted:
+            universe_inputs.extend([observed_close, observed_volume])
         if normalized_universe_required_membership_indexes:
             universe_parameters["required_membership_indexes"] = list(
                 normalized_universe_required_membership_indexes
@@ -518,7 +528,9 @@ def build_research_feature_cache_metadata(
     }
 
 
-def _append_optional_window_features(add: Any, **windows: int | None) -> None:
+def _append_optional_window_features(
+    add: Any, *, split_adjusted: bool, **windows: int | None,
+) -> None:
     """Append metadata for optional rolling/range/liquidity features."""
     window_specs = {
         "average_true_range_window": (
@@ -632,6 +644,14 @@ def _append_optional_window_features(add: Any, **windows: int | None) -> None:
             continue
         normalized_window = _normalize_positive_int(window, field_name=window_name)
         column_template, family, source, inputs, timing, missing_policy = spec
+        if split_adjusted and family in {"range", "range_volatility", "liquidity"}:
+            inputs = tuple(
+                "previous return_close" if name == "previous close"
+                else f"raw_{name}" if name in {"open", "high", "low", "close", "volume"}
+                else name for name in inputs
+            )
+            if family != "liquidity" or window_name in {"volume_shock_window", "relative_volume_window"}:
+                inputs = (*inputs, "effective_split_factor")
         add(
             column_template.format(window=normalized_window),
             role="feature",

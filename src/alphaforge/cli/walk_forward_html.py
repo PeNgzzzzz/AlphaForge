@@ -43,6 +43,11 @@ WALK_FORWARD_STYLES = """
     .oos .folds thead th:first-child { z-index: 2; }
     .oos .folds tbody th { background: white; }
     .oos .folds tbody tr:hover > * { background: #F0F6F8; }
+    .oos #cross-fold-trades { scroll-margin-top: 1rem; }
+    .oos .trace-scroll { max-height: 42rem; }
+    .oos .trades tbody tr.carried > * { background: #E8F2F5; }
+    .oos .trades .carried .fold-pair { color: #0B4F6C; font-weight: 700; }
+    .oos .trades th[scope="row"] { max-width: 9rem; white-space: normal; overflow-wrap: anywhere; }
     .oos .sensitivity tbody tr:first-child > * { background: #E8F2F5; font-weight: 650; }
     .oos .sensitivity td:first-of-type { font-weight: 650; }
     .oos .sensitivity th[scope="row"] { min-width: 6rem; max-width: 10rem;
@@ -86,6 +91,15 @@ WALK_FORWARD_STYLES = """
     }
     @media (max-width: 880px) {
       .oos .cost-hint { display: block; }
+      .oos .trades, .oos .trades tbody { display: block; }
+      .oos .trades thead { position: absolute; width: 1px; height: 1px; overflow: hidden;
+                           clip-path: inset(50%); }
+      .oos .trades tbody tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+                              border-bottom: 1px solid #BCCCDC; }
+      .oos .trades tbody tr > * { position: static; padding: 6px 4px; text-align: left;
+                                  font-size: clamp(0.75rem, 3.5vw, 0.92rem); border: 0; }
+      .oos .trades [data-label]::before { content: attr(data-label); display: block;
+          color: #486581; font-size: 0.86em; font-weight: 500; margin-bottom: 3px; }
     }
     @media (max-width: 740px) {
       .oos .fold-hint { display: block; }
@@ -116,6 +130,7 @@ def render_walk_forward_section(
     attribution: pd.DataFrame | None = None,
     cost_sensitivity: pd.DataFrame | None = None,
     stability: ParameterStability | None = None,
+    cross_fold_trades: pd.DataFrame | None = None,
 ) -> str:
     """Keep the attached run's source, test dates and units separate from full-sample metrics."""
     parameter = escape(str(summary["parameter"]))
@@ -183,6 +198,10 @@ def render_walk_forward_section(
             ("parameter_stability.csv", "Parameter stability"),
         ])
     links_html = "".join(f'<a href="{path}">{label} CSV</a>' for path, label in links)
+    trace_link = (
+        ' · <a href="#cross-fold-trades">Trace cross-fold trades</a>'
+        if cross_fold_trades is not None else ""
+    )
     scroll_target = "chart and switch table" if summary["switch_count"] else "chart"
     return f"""
     <section class="card oos" id="walk-forward">
@@ -190,7 +209,7 @@ def render_walk_forward_section(
       <p>{escape(summary["first_date"])} to {escape(summary["last_date"])} ·
          {summary["periods"]} trading days · {summary["fold_count"]} folds ·
          {summary["train_periods"]} train / {summary["test_periods"]} test ·
-         {parameter} selected by {metric}{benchmark_label}</p>
+         {parameter} selected by {metric}{benchmark_label}{trace_link}</p>
       {source_html}
       <dl{' class="benchmark"' if risk else ''}>{metrics_html}</dl>
       {risk_note}
@@ -206,11 +225,47 @@ def render_walk_forward_section(
       {_fold_table(folds, summary, attribution is not None) if folds is not None else ""}
       <h3>Parameter switches</h3>
       {_switch_table(summary, parameter)}
+      {_trade_trace(cross_fold_trades) if cross_fold_trades is not None else ""}
       {_stability_section(stability, folds, parameter) if folds is not None else ""}
       {_cost_sensitivity_section(cost_sensitivity) if folds is not None else ""}
       {_attribution_section(attribution, folds) if folds is not None else ""}
       <nav aria-label="Walk-forward data">{links_html}</nav>
     </section>"""
+
+
+def _trade_trace(trades: pd.DataFrame) -> str:
+    """Show the original decision alongside each realized weight change and fee."""
+    rows = []
+    crossed = 0
+    for trade in trades.itertuples(index=False):
+        carried = trade.decision_fold_index != trade.fold_index
+        crossed += int(carried)
+        style = ' class="carried"' if carried else ""
+        change = float(trade.trade_weight) * 100
+        cost = float(trade.trading_cost) * 10_000
+        weight_text = f"{change:+.4f}" if abs(change) >= 0.0001 else f"{change:+.2g}"
+        cost_text = "&lt;0.0001" if 0 < cost < 0.0001 else f"{cost:.4f}"
+        rows.append(f"""<tr{style}><th scope="row" data-label="Symbol">{escape(str(trade.symbol))}</th>
+          <td data-label="Decision close">{trade.decision_date.date()}</td>
+          <td data-label="Return date">{trade.date.date()}</td>
+          <td class="fold-pair" data-label="Folds">{int(trade.decision_fold_index)} → {int(trade.fold_index)}</td>
+          <td data-label="Change (pp)">{weight_text}</td>
+          <td data-label="Cost (bp)">{cost_text}</td></tr>""")
+    return f"""
+      <h3 id="cross-fold-trades">Cross-fold trades</h3>
+      <p><strong>{crossed} {"trade" if crossed == 1 else "trades"} crossed into a later fold.</strong>
+         Highlighted rows show these trades alongside earlier ones from the same decisions.
+         Arrows point from decision fold to return fold. Weight changes use percentage points.
+         Trading costs use basis points and exclude borrow fees.</p>
+      <div class="scroll fold-scroll trace-scroll" tabindex="0" role="region"
+           aria-labelledby="cross-fold-trades">
+        <table class="folds trades" aria-label="Cross-fold trades">
+          <thead><tr><th scope="col">Symbol</th><th scope="col">Decision close</th>
+            <th scope="col">Return date</th><th scope="col">Decision → return fold</th>
+            <th scope="col">Weight change (pp)</th><th scope="col">Trading cost (bp)</th></tr></thead>
+          <tbody>{"".join(rows)}</tbody>
+        </table>
+      </div>"""
 
 
 def _active_risk_note(summary: dict[str, Any]) -> str:

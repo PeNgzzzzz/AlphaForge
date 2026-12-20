@@ -1,0 +1,71 @@
+# Retrospective attribution. The previous results, constituent gaps,
+# opening ratings, three overlapping fund dates and blocked counts are
+# known. Specified before computing new panel changes or return effects.
+[study]
+id = "cap_vacancies_2018_2019_v1"
+parent = "cap_official_2018_2019_v1"
+cases = ["marks", "both", "hbi", "mat", "pair", "stale_pair", "nominal", "total", "cta", "actions"]
+# Keep the parent inputs, calendars, costs, 32 choices per pool-year,
+# label-only SPN marks, remaining nine missing outcomes, fixed opening
+# industries and bands, six-way even quotas, ticker ties and 2,048 keys.
+# Same focal interaction, d+1 to d+6, 172 dates in each year, equal years.
+# Keep the original full-seat and matched-outcome gates. The discovery
+# year and subsequent disclosures never enter signals or selections.
+
+[coverage]
+all_vacancies = 224
+common_vacancies = 157
+common_days_with_vacancies = 105
+common_pool_days_with_vacancies = 110
+common_unquoted = 77
+common_short = 104
+common_surplus = 24
+# Rebuild lagged membership, the consecutive-price window, prefix ordering
+# and seat counts for every trading day. Count every blocked name on
+# deficient pool-days. Allocate counts to the first k blocked names by
+# original priority for bookkeeping only. There need not be a unique
+# missing constituent. Check fund-only rows on their next session only.
+# Decompose the observed interaction on affected vs unaffected dates at
+# original weights. Keep overlaps in a separate bucket, never drop dates.
+
+[limits]
+# Evaluation only. Keep the actual selections. No added quote, change of
+# eligibility, invented historical rank, new trade or substitute security.
+# On each deficient pool-date, vary which of the *lagged* blocked members
+# could hypothetically pass. Reapply the original cap and hash order.
+# Consider every subset incl. the empty set. Distinguish closing only the
+# k holes without displacement from admitting all (possible displacement).
+# The first k by hash is a transparent example of the former. Other pools
+# and all dates without a deficit stay fixed. Even hypothetical entrants
+# need a rated opening to affect matching. Preserve observable endpoints
+# among incumbents. Leave the nine missing outcomes outside this analysis.
+scenarios = ["priority", "fill", "all", "any"]
+# Compare all six industry counts and re-run the same matched draws.
+# For the example, separate membership at old quotas, expansion to the
+# new quotas, and the unknown ranks. The first two steps put additional
+# names between the spread's tails (neither long nor short). Bound
+# incumbent rank changes and tail membership allowing all placements.
+# Keep a shared return per symbol and date across the two paths. Equal
+# lookbacks imply identical rankings. Allow unknown scores to take any
+# place when lookbacks differ, even different places by draw for outer
+# bounds. Respect the number of names, rerank known survivors, recompute
+# floor(n/5) and both tail means. Report two separate exercises.
+values = ["claim", "free"]
+# claim uses existing d+1 and d+6 values for a delivered contract or
+# traded security when available. No claim is an executable new entry.
+# free allows any return in the inherited [-1,+1] sensitivity range.
+# A real gain may exceed this cap. Bound annual and joint estimates,
+# interval endpoints and raw p with the original nonnegative paired
+# resampling weights for each block. No new hypothesis family or gate.
+
+[stress]
+# Observed-data challenge. On each common deficient pool-date with k
+# vacancies, mask the last k actual seats by the frozen priority order,
+# before seeing classifications, scores or outcomes. Leave all other
+# dates alone. Retain original quote histories, settlements and costs.
+# Compare first at original choices and then with the same historical
+# selection procedure on the stressed masks. Repeat the two complete
+# families (54 and 36) with original draws, blocks and corrections.
+# This is the marginal cost of an additional shortage in specific names,
+# never a reconstruction of the missing data or an independent sample.
+removed = 157

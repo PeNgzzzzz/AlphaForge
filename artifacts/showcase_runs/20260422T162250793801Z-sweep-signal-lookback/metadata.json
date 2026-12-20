@@ -52,7 +52,7 @@
       },
       "benchmark": null,
       "data": {
-        "path": "/Users/peng/Documents/GitHub/AlphaForge/data/raw/example_strategies_ohlcv.csv"
+        "path": "data/raw/example_strategies_ohlcv.csv"
       },
       "dataset": {
         "average_volume_window": 3,

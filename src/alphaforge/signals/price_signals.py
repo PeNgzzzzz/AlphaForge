@@ -5,10 +5,12 @@ from __future__ import annotations
 import pandas as pd
 
 from alphaforge.common.validation import (
-    normalize_non_empty_string as _common_non_empty_string,
+    normalize_decision_column,
     normalize_positive_int as _common_positive_int,
 )
 from alphaforge.data import validate_ohlcv
+from alphaforge.data.adjusted_prices import return_close_column
+from alphaforge.data.market_data import MARKET_FIELDS, validate_price_panel
 
 
 def add_momentum_signal(
@@ -16,6 +18,7 @@ def add_momentum_signal(
     *,
     lookback: int = 20,
     signal_column: str | None = None,
+    close_only: bool = False,
 ) -> pd.DataFrame:
     """Append a close-to-close momentum signal.
 
@@ -29,8 +32,8 @@ def add_momentum_signal(
         default=f"momentum_signal_{lookback}d",
     )
 
-    dataset = validate_ohlcv(frame, source="momentum signal input").copy()
-    close_by_symbol = dataset.groupby("symbol", sort=False)["close"]
+    dataset = validate_price_panel(frame, source="momentum signal input", close_only=close_only)
+    close_by_symbol = dataset.groupby("symbol", sort=False)[return_close_column(dataset)]
     dataset[signal_column] = close_by_symbol.pct_change(periods=lookback)
     return dataset
 
@@ -53,7 +56,7 @@ def add_mean_reversion_signal(
     )
 
     dataset = validate_ohlcv(frame, source="mean reversion signal input").copy()
-    close_by_symbol = dataset.groupby("symbol", sort=False)["close"]
+    close_by_symbol = dataset.groupby("symbol", sort=False)[return_close_column(dataset)]
     dataset[signal_column] = close_by_symbol.pct_change(periods=lookback).mul(-1.0)
     return dataset
 
@@ -83,7 +86,7 @@ def add_trend_signal(
     )
 
     dataset = validate_ohlcv(frame, source="trend signal input").copy()
-    close_by_symbol = dataset.groupby("symbol", sort=False)["close"]
+    close_by_symbol = dataset.groupby("symbol", sort=False)[return_close_column(dataset)]
     short_average = close_by_symbol.transform(
         lambda values: values.rolling(
             window=short_window,
@@ -109,4 +112,7 @@ def _normalize_signal_column_name(value: str | None, *, default: str) -> str:
     """Return the default signal column or validate an explicit output name."""
     if value is None:
         return default
-    return _common_non_empty_string(value, parameter_name="signal_column")
+    column = normalize_decision_column(value, parameter_name="signal_column")
+    if column in MARKET_FIELDS:
+        raise ValueError(f"signal_column cannot overwrite market field '{column}'.")
+    return column

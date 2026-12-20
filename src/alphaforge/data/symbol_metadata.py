@@ -12,6 +12,7 @@ from alphaforge.data._validation import (
     parse_daily_dates,
     parse_optional_daily_dates,
     parse_symbols,
+    read_symbol_csv,
 )
 
 CANONICAL_SYMBOL_METADATA_COLUMNS = (
@@ -32,7 +33,7 @@ def load_symbol_metadata(
     suffix = file_path.suffix.lower()
 
     if suffix == ".csv":
-        frame = pd.read_csv(file_path)
+        frame = read_symbol_csv(file_path)
     elif suffix == ".parquet":
         frame = pd.read_parquet(file_path)
     else:

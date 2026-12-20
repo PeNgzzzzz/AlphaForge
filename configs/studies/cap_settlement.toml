@@ -1,0 +1,72 @@
+# Written after reviewing the parent results, X/TGI failures and the
+# available actions, before completing or comparing any new training paths.
+[study]
+id = "cap_settlement_2025_v1"
+parent = "cap_momentum_2025_v1"
+refit = ["sp400", "sp600"]
+anchor = "sp500"
+folds = 32
+common_dates = 172
+# Inherit every other setting, price, roster, label, seat mask, cost,
+# execution limit and random stream. Require the 13 and 17 valid local
+# fold prefixes to agree with their original scores and winners.
+# Keep the unaffected 500 replay and the original 36 tests unchanged.
+
+[settlement]
+terms = "../../data/raw/sp1000_exits_2025.csv"
+events = 29
+effective = "first_unquoted"
+cash_interest = 0.0
+contingent_value = 0.0
+fractional_shares = true
+# Only documented permanent exits. An index removal is not an exit.
+# Let d be the first unquoted session. A backtest row dated d earns the
+# return from the previous close to d. Execute only the already scheduled
+# trades at the last genuine close d-1 using the original constraints.
+# Do not anticipate an exit, force a sale or use the proceeds at d-1.
+# Cancel any remaining execution plan at d. Ignore and audit stale signals
+# whose fill would require a quote on or after d. Never reroute an order.
+#
+# Settle every nonzero executed holding, including numerical dust. With
+# last as-traded close P, cash C, stock ratio q and successor's as-traded
+# close S at d, the gross multiplier is (C + q*S) / P. Credit both legs
+# at d after that interval's return. Use the engine's ordinary gross
+# drift denominator. Conversion itself has no cost or turnover. Ordinary
+# trades, including later sales, retain all costs and budget constraints.
+# No interest, taxes, contingent payouts, rounding to lots or payment lag.
+#
+# Merge the shares with any inventory already marked in the successor.
+# The delivery earns successor returns only from d onward. Add actual
+# out-of-pool quotes after signal construction, from receipt onward, with
+# zero target. Hold until normal executions reduce the position. Never
+# use a diagnostic exit mark as a price. Reject unpriced consideration,
+# intermittent gaps, invalid terms, resurrections and ambiguous chains.
+
+[comparison]
+training_paths = ["sp500", "sp400", "sp600"]
+metrics = ["rank_ic", "spread"]
+family_size = 54
+# Use 20-day fixed and the parent S&P 500 lookback as before. Independently
+# rerun each 40-day net-return selection for the 400 and 600. Apply EACH
+# of the three resulting paths separately to ALL evaluation panels.
+# Never mix raw scores with different lookbacks in one ranking. Reuse the
+# same dates, 2,048 priority paths, industry counts, rated firms, pooled
+# dollar thirds, within-index halves, five groups and d+1 to d+6 returns.
+#
+# Let F(P,T) be the response on matched index P using training path T.
+# For each smaller S, larger L pair, local gap = F(S,S)-F(L,L).
+# Common gap = F(S,500)-F(L,500) from the frozen size study.
+# Reselection = [F(S,S)-F(S,500)] - [F(L,L)-F(L,500)].
+# Require daily local gap = common gap + reselection. Also show both
+# change orders, their symmetric average, and the interaction
+# [F(S,S)-F(L,S)] - [F(S,L)-F(L,L)]. Report all nine matched index cells.
+# The measured size thirds are evaluation panels, never training universes.
+#
+# One new two-sided family per block length, 2 metrics times:
+#   2 transported paths (400,600) x 9 original size contrasts, plus
+#   3 matched index pairs x (local gap, reselection, interaction).
+# Keep the parent 36 tests and per-index 544 tests separate. Reuse the
+# paired time bootstrap, 99,999 draws, pointwise intervals, Holm at 5%
+# for 40 sessions, BH and lengths 20/60 as sensitivity only. Both halves
+# are descriptive. The original stability rule remains binding. No
+# selection inside a bootstrap draw, new holdout or causal claim.

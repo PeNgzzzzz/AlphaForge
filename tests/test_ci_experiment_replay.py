@@ -120,6 +120,8 @@ def _check(report, case="baseline"):
 
 
 @pytest.mark.parametrize("field, wrong", [
+    (("rtol",), 1e-6),
+    (("atol",), 1e-9),
     (("status",), "unverified"),
     (("configuration",), "unverified"),
     (("input_source",), "saved_paths"),

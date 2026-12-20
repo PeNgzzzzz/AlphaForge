@@ -1,0 +1,75 @@
+# Frozen before computing the four-year study. The study runner verifies the lock.
+[study]
+id = "djia_2021_2024_v1"
+input_start = "2020-11-04"
+input_end = "2024-12-31"
+previous_benchmark_date = "2020-11-03"
+sessions = 1045
+members_per_date = 30
+test_start = "2021-01-04"
+test_end = "2024-12-26"
+parameter_name = "lookback"
+values = [5, 10, 20]
+train_periods = 40
+test_periods = 6
+selection_metric = "cumulative_return"
+# Ties keep the first candidate. Drop the incomplete three-session tail.
+# Primary comparison is full-period compounded net return against same-pool
+# equal weights and fixed 20. Also report every other fixed candidate and SPY.
+fixed_reference = 20
+# Use individual and SPY adjusted closes rebased to 100 at input_start.
+# Round indexed OHLC to six decimals before deriving returns. No later rounding.
+# Keep quotes outside membership for signal history and residual holdings.
+# Reject missing, duplicated, stale-patch or invalid bars. No imputed exits.
+# All simulated portfolios start OOS in cash. No reset at folds or year-end.
+# Report daily and yearly net results, 252-day Sharpe, drawdown, turnover and fees.
+
+[data]
+path = "../../artifacts/multiyear_inputs/djia_daily.csv"
+
+[memberships]
+path = "../../data/raw/djia_memberships_2020_2024.csv"
+
+[universe]
+required_membership_indexes = ["DJIA"]
+lag = 1
+
+[benchmark]
+path = "../../artifacts/multiyear_inputs/spy_returns.csv"
+name = "SPY"
+return_column = "benchmark_return"
+rolling_window = 20
+
+[dataset]
+forward_horizons = [1]
+volatility_window = 20
+average_volume_window = 20
+
+[signal]
+name = "momentum"
+lookback = 20
+
+[portfolio]
+construction = "long_only"
+top_n = 2
+weighting = "score"
+exposure = 1.0
+max_position_weight = 0.6
+
+[backtest]
+signal_delay = 1
+fill_timing = "next_close"
+rebalance_frequency = "weekly"
+commission_bps = 1.0
+slippage_bps = 2.0
+execution_horizon_periods = 3
+max_turnover = 1.0
+turnover_budget = 2.0
+turnover_budget_frequency = "monthly"
+initial_nav = 1.0
+
+[diagnostics]
+forward_return_column = "forward_return_1d"
+ic_method = "pearson"
+n_quantiles = 2
+min_observations = 4

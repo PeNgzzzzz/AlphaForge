@@ -121,9 +121,18 @@ def _check_positions(positions: pd.DataFrame) -> pd.DataFrame:
         "fold_index", "trade_weight", "position_return_contribution",
         "borrow_cost_contribution", "transaction_cost_contribution",
     ]
-    if "ending_weight" in positions or "asset_return" in positions:
+    if {"ending_weight", "asset_return", "starting_weight", "post_return_weight"}.intersection(positions):
         fields.extend(["ending_weight", "asset_return"])
+    if "starting_weight" in positions or "post_return_weight" in positions:
+        fields.append("starting_weight")
+    if "post_return_weight" in positions:
+        fields.append("post_return_weight")
     rows = _checked_table(positions, "oos_positions", ["date", "symbol"], fields)
+    if "starting_weight" in rows:
+        _reconcile(
+            rows["starting_weight"] + rows["trade_weight"], rows["ending_weight"],
+            "starting_weight + trade_weight = ending_weight",
+        )
     if "ending_weight" in rows:
         # A newly listed symbol with zero exposure can lack a previous close.
         if (rows["ending_weight"].ne(0) & rows["asset_return"].isna()).any():
@@ -138,6 +147,8 @@ def _check_positions(positions: pd.DataFrame) -> pd.DataFrame:
 
 def _check_trades(trades: pd.DataFrame) -> pd.DataFrame:
     fields = ["fold_index", "trade_weight", "trading_cost"]
+    if "starting_weight" in trades or "ending_weight" in trades:
+        fields.extend(["starting_weight", "ending_weight"])
     costs = ["commission_cost", "slippage_cost", "market_impact_cost"]
     if any(column in trades for column in costs):
         fields.extend(costs)
@@ -147,6 +158,27 @@ def _check_trades(trades: pd.DataFrame) -> pd.DataFrame:
     if "commission_cost" in rows:
         _reconcile(rows[costs].sum(axis=1), rows["trading_cost"], "trading_cost")
     return rows.set_index(["date", "symbol"])
+
+
+def _check_inventory(path: pd.DataFrame, holdings: pd.DataFrame) -> None:
+    """Rebuild closing weights and carry each nonzero position to the next test date."""
+    dates = holdings.index.get_level_values("date")
+    gross_growth = 1 + dates.map(path["gross_return"])
+    if (gross_growth <= 0).any():
+        raise AnalyticsError("OOS inventory requires positive gross growth.")
+    drifted = holdings["ending_weight"] * ((1 + holdings["asset_return"].fillna(0)) / gross_growth)
+    _reconcile(holdings["post_return_weight"], drifted, "post_return_weight")
+
+    # Align on the portfolio calendar. A group shift alone could skip a missing
+    # quote, and resetting the shift per fold would silently discard inventory.
+    carried = holdings.loc[
+        (dates != path.index[-1]) & holdings["post_return_weight"].ne(0), "post_return_weight",
+    ].reset_index()
+    carried["date"] = carried["date"].map(path.index.to_series().shift(-1))
+    opening = carried.set_index(["date", "symbol"])["post_return_weight"]
+    if not opening.index.isin(holdings.index).all():
+        raise AnalyticsError("A carried position is missing from the next test date.")
+    _reconcile(holdings["starting_weight"], opening.reindex(holdings.index, fill_value=0.), "starting_weight")
 
 
 def _symbol_rows(
@@ -163,6 +195,8 @@ def _symbol_rows(
             raise AnalyticsError(f"{name} disagrees with oos_daily on fold_index.")
     if not path.index.isin(holdings.index.get_level_values("date")).all():
         raise AnalyticsError("oos_positions does not cover every test date.")
+    if "post_return_weight" in holdings:
+        _check_inventory(path, holdings)
     if "short_exposure" in path and "ending_weight" in holdings:
         shorts = holdings["ending_weight"].clip(upper=0).abs().groupby(level="date").sum()
         _reconcile(shorts, path["short_exposure"], "short_exposure")
@@ -170,6 +204,9 @@ def _symbol_rows(
     if len(executed) != len(fills) or not executed.index.isin(fills.index).all():
         raise AnalyticsError("oos_trades must match every nonzero position trade exactly once.")
     _reconcile(fills["trade_weight"].reindex(executed.index), executed, "trade_weight")
+    for column in ("starting_weight", "ending_weight"):
+        if column in fills and column in holdings:
+            _reconcile(fills[column], holdings[column].reindex(fills.index), column)
 
     # Only confirmed non-trading positions get zero trading fees. They can
     # still earn a return and pay a borrow fee, including across a split.

@@ -1,0 +1,9 @@
+{
+  "study_id": "djia_momentum_diagnostics_v1",
+  "protocol_sha256": "7416d6dbf09abb3583d045b11a2b957dfbf9f47a4ef602ceae2eb1638c28ea12",
+  "gap_reference_sha256": "c9bb08f569d9c64915f95e7d23c5142dc52d47e0176ce130d7fce0bc16702a54",
+  "weekly_ranks_sha256": {
+    "fixed": "5ba6346fba674f5cfdf27743de6b97ccd753c3e5619e22d0b216fd2da07b4047",
+    "rolling": "93b7be3a8268e90fd2c44438da0c9e6ee067961ad9fbe57723d410c75216ffd3"
+  }
+}

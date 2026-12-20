@@ -1,0 +1,22 @@
+{
+  "study_id": "cap_source_check_2018_2019_v1",
+  "files": {
+    "configs/studies/cap_replication.lock.json": "627613b333d58335608d3fd2631e70504064fb8a8682f1ad1422d4c984207406",
+    "configs/studies/cap_replication_reference.json": "27862670537ab13e8c151803c50a970ded4574735da8b4ae7cc36f771b5f2ba4",
+    "configs/studies/cap_source_check.toml": "dc6fb0dd0bcc44f7be9ff07056cb2f58fea95fba7eeb07e3e4682f6bb339c630",
+    "data/raw/cap_source_check/contracts.csv": "f6c7e6bd5cf83e614cb9a71620b119c21470f3d404ba202b07e802fd5c74298e",
+    "data/raw/cap_source_check/event_quotes.csv": "f37ff4f9efeac16d08c926075c005b5552c40d71bf10c2016ee13f758c1a9956",
+    "data/raw/cap_source_check/evidence.csv": "fdd90b4d7e2d043f0f29d2be16a9664bd3d8e2bf9b4dc9da465c8a73c7091a1a",
+    "data/raw/cap_source_check/fund_marks.csv": "4fc8e451a34f77ce8d74b1013ed8326535f8bc6227103baf28e5e0ef01b56979",
+    "data/raw/cap_source_check/gap_observations.csv": "647fbe4f749e9e9f280cec85964e9a1e04440d97b2782ef91eb7ec5426448df5",
+    "data/raw/cap_source_check/halts.csv": "417cc32a029001f56de4d84d7d11190dae864e544c47312e973273b494baa3a4",
+    "data/raw/cap_source_check/holdings.csv": "ed753cb585b7b88aca687e09211dfb4388dac72258e87c351121ea5f5e878d19",
+    "data/raw/cap_source_check/later_holdings.csv": "463e0b00408090ac12d299d2ef8fe3857d2a1e2b9a53b6e270f69364e9c49259",
+    "data/raw/cap_source_check/membership_notes.csv": "4cd837459411ca42f6bd68334920c7dd5ce030b52b9418bb33e3af3d0b844e3a",
+    "data/raw/cap_source_check/prior_copies.csv": "38b4b24909d1d45c7ac5f52815fcfb64add0964246804233d3ac9d65c1b73f4d",
+    "data/raw/cap_source_check/reports.csv": "316253066de8b2b7ef2c2d760d75a3d35e293cfee92e1bf2e5b3cb12c7f35fc3"
+  },
+  "cache": {
+    "quotes.csv": "f9fdb2ec22c03f4e0130c03e11f390029071d0d41361bb0344e8adb6da5020bb"
+  }
+}

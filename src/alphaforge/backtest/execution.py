@@ -13,6 +13,7 @@ from alphaforge.common.validation import (
 def generate_target_weight_orders(
     frame: pd.DataFrame,
     *,
+    settlements: pd.DataFrame | None = None,
     weight_column: str = "portfolio_weight",
     signal_delay: int = 1,
     fill_timing: str = "close",
@@ -38,6 +39,8 @@ def generate_target_weight_orders(
 
     The output is a weight-delta order view, not a share-level broker order book.
     Timing and turnover semantics intentionally reuse ``prepare_daily_backtest_panel``.
+    With exit terms, the last quoted trade can appear on a settlement
+    interval. Delivery creates no order. Cancellations are in the ledger.
     """
     min_order_weight = _normalize_non_negative_float(
         min_order_weight,
@@ -45,6 +48,7 @@ def generate_target_weight_orders(
     )
     panel = prepare_daily_backtest_panel(
         frame,
+        settlements=settlements,
         weight_column=weight_column,
         signal_delay=signal_delay,
         fill_timing=fill_timing,
@@ -115,6 +119,7 @@ def generate_target_weight_orders(
             "participation_limit_applied",
             "trade_limit_applied",
             "trade_clip_applied",
+            "cash_limit_applied",
             "turnover_limit_applied",
             "turnover_budget_period",
             "turnover_budget_remaining_before",

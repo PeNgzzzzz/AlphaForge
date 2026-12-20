@@ -98,13 +98,10 @@ def export_bundles(bundles: Path, *, reference: Path | None = None) -> None:
 def _environment_changes(case: str, check: dict[str, Any]) -> list[str]:
     saved, current = check["saved_versions"], check["current_versions"]
     if case == "python":
-        _expect("current Python", current["python"], platform.python_version())
         if saved["python"].split(".")[:2] == current["python"].split(".")[:2]:
             raise ReplayError("Expected a different Python minor version.")
         return ["python"]
     if case == "platform":
-        _expect("current system", current["system"], platform.system())
-        _expect("current machine", current["machine"], platform.machine())
         if saved["system"] == current["system"]:
             raise ReplayError("Expected a different operating system.")
         return [key for key in ("machine", "system") if saved[key] != current[key]]
@@ -118,8 +115,23 @@ def _environment_changes(case: str, check: dict[str, Any]) -> list[str]:
 def check_report(
     report: dict[str, Any], *, name: str, run_id: str, case: str, code_source: str,
 ) -> None:
+    """Verify the live receiver before applying the portable report checks."""
+    current = report["fingerprints"]["environment"]["current_versions"]
+    if case == "python":
+        _expect("current Python", current["python"], platform.python_version())
+    if case == "platform":
+        _expect("current system", current["system"], platform.system())
+        _expect("current machine", current["machine"], platform.machine())
+    check_evidence(report, name=name, run_id=run_id, case=case, code_source=code_source)
+
+
+def check_evidence(
+    report: dict[str, Any], *, name: str, run_id: str, case: str, code_source: str,
+) -> None:
     """Require exactly the expected drift and an independent match of every result table."""
     _expect("command", report["command"], "verify-run")
+    _expect("rtol", report["rtol"], 1e-9)
+    _expect("atol", report["atol"], 1e-12)
     _expect("run ID", report["run_id"], run_id)
     _expect("experiment", report["source_command"], EXPERIMENTS[name][0])
     _expect("status", report["status"], "verified" if case == "baseline" else "mismatch")
