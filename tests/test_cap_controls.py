@@ -58,6 +58,19 @@ def test_unrated_opening_name_never_receives_a_band():
     assert result.at["B", "band"] == -1 and pd.isna(result.at["B", "cap_usd"])
 
 
+def test_share_observation_and_filing_windows_have_distinct_lower_bounds():
+    facts = _facts()
+    inputs = {"rated": 6, "as_of": "2024-12-31", "minimum_fact_date": "2024-07-01",
+              "minimum_filing_date": "2024-08-01"}
+    opening = facts.set_index("symbol").index_name
+    first = pd.Timestamp("2025-03-04")
+    facts.loc[0, ["shares_as_of", "shares_filed"]] = ["2024-07-01", "2024-07-31"]
+    with pytest.raises(AnalyticsError, match="cutoffs"):
+        controls.classify_opening(facts, opening, first_decision=first, controls=inputs)
+    facts.loc[0, "shares_filed"] = "2024-08-01"
+    assert len(controls.classify_opening(facts, opening, first_decision=first, controls=inputs)) == 6
+
+
 def _panel() -> tuple[np.ndarray, pd.DataFrame]:
     # Three indices and two industries. Rotate bands to break any association
     # between the capitalization sort and index labels.
@@ -154,3 +167,16 @@ def test_stability_requires_both_halves_support_and_agreement_inside_each_index(
         assert bool(status.same_direction_both_halves.item()) == (key != "second_half")
     with pytest.raises(AnalyticsError):
         controls.assess_stability(tests.iloc[1:], alpha=.05)
+
+
+@pytest.mark.parametrize(("field", "value"), [
+    ("holm", pd.NA), ("holm", -0.1), ("first_half", np.inf), ("difference", pd.NA),
+])
+def test_incomplete_contrasts_cannot_establish_stability(field, value):
+    daily, starts, protocol = _contrasts()
+    tests = controls.paired_tests(daily, starts, block=2, inference=protocol)
+    tests["holm"] = .01
+    tests[field] = tests[field].astype("Float64")
+    tests.loc[tests.contrast.eq("index_small_minus_large"), field] = value
+    with pytest.raises(AnalyticsError):
+        controls.assess_stability(tests, alpha=.05)

@@ -144,3 +144,39 @@ def test_positive_joint_estimate_cannot_replace_annual_direction_support_or_cove
     assert result.direction_repeated == (defect not in ("negative_year", "zero"))
     assert result.formal_available == (defect not in ("vacancy", "unpriced"))
     assert result.replicated == (defect == "none")
+
+
+@pytest.mark.parametrize("defect", [
+    "text_flag", "missing_flag", "missing_count", "conflicting_support", "conflicting_seats",
+    "missing_p", "negative_p", "missing_estimate", "missing_discovery",
+])
+def test_incomplete_evidence_cannot_be_counted_as_replication(defect):
+    target = {"metric": "spread", "contrast": "index_small_minus_large", "direction": 1}
+    current = pd.DataFrame({
+        "rule": "interaction", "metric": target["metric"], "contrast": target["contrast"],
+        "difference": [.01, .02, .015], "holm": [.05, .04, .02], "period": ["2018", "2019", "joint"],
+    }).convert_dtypes()
+    discovery = current.iloc[:1].copy()
+    support = pd.DataFrame({
+        "year": YEARS, "full_seats": True, "missing_matched": 0, "matched_complete": True,
+    }).convert_dtypes()
+    if defect == "text_flag":
+        support["full_seats"] = ["False", "True"]
+    elif defect == "missing_flag":
+        support.loc[0, "full_seats"] = pd.NA
+    elif defect == "missing_count":
+        support.loc[1, "missing_matched"] = pd.NA
+    elif defect == "conflicting_support":
+        support.loc[1, "matched_complete"] = False
+    elif defect == "conflicting_seats":
+        support["vacant_seat_days"] = [1, 0]
+    elif defect == "missing_p":
+        current.loc[0, "holm"] = pd.NA
+    elif defect == "negative_p":
+        current.loc[0, "holm"] = -.01
+    elif defect == "missing_estimate":
+        current.loc[0, "difference"] = pd.NA
+    else:
+        discovery.loc[0, "difference"] = pd.NA
+    with pytest.raises(AnalyticsError):
+        replication.replication_status(current, discovery, support, years=YEARS, target=target, alpha=.05)

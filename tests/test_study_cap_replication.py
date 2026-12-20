@@ -70,6 +70,7 @@ def test_locked_historical_evidence_has_distinct_securities_and_dated_terms(runn
     rated = opening.loc[opening.status.eq("rated")]
     assert rated.groupby("year").size().tolist() == [1376, 1381]
     assert (rated.shares_filed.dt.year == rated.year - 1).all()
+    assert rated.shares_filed.dt.month.between(8, 12).all()
     terms = runner._roster_file("exits", "first_unquoted")
     gaps = runner._roster_file("gaps", "first_missing")
     assert terms.groupby(terms.first_unquoted.dt.year).size().tolist() == [51, 52]

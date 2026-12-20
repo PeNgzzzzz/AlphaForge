@@ -124,6 +124,30 @@ def exposure_audit(
     }, audit
 
 
+def _complete_support(support: pd.DataFrame) -> bool:
+    """Fail on ambiguous evidence before reducing the yearly coverage flags."""
+    flags = ["full_seats"]
+    if "matched_complete" in support:
+        flags.append("matched_complete")
+    counts = ["missing_matched"]
+    if "vacant_seat_days" in support:
+        counts.append("vacant_seat_days")
+    if (
+        not {*flags, *counts} <= set(support)
+        or any(not pd.api.types.is_bool_dtype(support[name]) for name in flags)
+        or any(not pd.api.types.is_integer_dtype(support[name]) for name in counts)
+        or support[flags + counts].isna().any().any()
+        or support[counts].lt(0).any().any()
+    ):
+        raise AnalyticsError("Expected complete boolean coverage and nonnegative missing counts.")
+    matched = support.missing_matched.eq(0)
+    if "matched_complete" in support and not support.matched_complete.eq(matched).all():
+        raise AnalyticsError("Matched coverage disagrees with missing counts.")
+    if "vacant_seat_days" in support and not support.full_seats.eq(support.vacant_seat_days.eq(0)).all():
+        raise AnalyticsError("Seat coverage disagrees with vacancy counts.")
+    return bool(support.full_seats.all() and matched.all())
+
+
 def replication_status(
     contrasts: pd.DataFrame, discovery: pd.DataFrame, support: pd.DataFrame, *,
     years: list[int], target: dict, alpha: float,
@@ -140,7 +164,9 @@ def replication_status(
         or tests.duplicated(["period", *fields]).any()
     ):
         raise AnalyticsError("Expected each prespecified interaction in each period.")
-    available = bool(support.full_seats.all() and support.missing_matched.eq(0).all())
+    available = _complete_support(support)
+    for sample in (prior, tests):
+        cap_controls.validate_contrasts(sample, alpha=alpha)
     results = []
     for (metric, contrast), row in prior.iterrows():
         current = tests.loc[tests.metric.eq(metric) & tests.contrast.eq(contrast)].set_index("period")
@@ -148,7 +174,6 @@ def replication_status(
         direction = int(np.sign(row.difference))
         if (
             set(current.index) != set(required) or not direction or (focal and direction != target["direction"])
-            or not np.isfinite(current[["difference", "holm"]]).all().all()
         ):
             raise AnalyticsError("Incomplete interaction or changed discovery direction.")
         repeated = bool((direction * current.loc[periods, "difference"] > 0).all())

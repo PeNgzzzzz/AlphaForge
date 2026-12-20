@@ -153,7 +153,10 @@ def load_year(plan: Plan, year: int) -> annual.AnnualMarket:
         extra.loc[extra.date.dt.year.eq(year)], first_quotes=spec["first_quotes"],
         supplements={k: v for k, v in plan.sources["supplements"].items() if v["first"].startswith(key)},
     )
-    controls = {"as_of": period["opening"], "minimum_fact_date": f"{year - 1}-07-01", "rated": spec["rated"]}
+    controls = {
+        "as_of": period["opening"], "minimum_fact_date": f"{year - 1}-07-01",
+        "minimum_filing_date": f"{year - 1}-08-01", "rated": spec["rated"],
+    }
     classification = cap_controls.classify_opening(
         opening.drop(columns="year"), opening.set_index("symbol").index_name,
         first_decision=pd.Timestamp(period["decision"]), controls=controls,

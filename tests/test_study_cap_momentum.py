@@ -56,6 +56,7 @@ def test_lock_adds_only_new_pools_and_controls_and_preserves_the_original_design
     assert controls["draws"] == 2048 and controls["family_size"] == 36
     opening = runner._opening(plan)
     assert len(opening) == 1506 and opening.industry.nunique() == 73
+    assert opening.shares_filed.dropna().between("2024-08-01", "2024-12-31").all()
     assert opening.groupby("index_name").cap_usd.count().to_dict() == {"SP500": 459, "SP400": 358, "SP600": 544}
     assert opening.band.value_counts().to_dict() == {-1: 145, 0: 453, 1: 454, 2: 454}
     assert (opening.loc[opening.index_name.eq("SP400"), "band"] == 0).sum() == 43

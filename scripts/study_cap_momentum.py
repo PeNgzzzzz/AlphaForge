@@ -83,7 +83,8 @@ def _opening(plan: CapPlan) -> pd.DataFrame:
     first = pd.Timestamp(prior.parent.protocol["study"]["first_decision"])
     return cap_controls.classify_opening(
         read_csv_round_trip(PROTOCOL.parent / study["classifications"]),
-        opening, first_decision=first, controls=plan.protocol["controls"],
+        opening, first_decision=first,
+        controls={**plan.protocol["controls"], "minimum_filing_date": "2024-08-01"},
     )
 
 

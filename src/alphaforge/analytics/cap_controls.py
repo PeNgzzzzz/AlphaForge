@@ -41,11 +41,13 @@ def classify_opening(
     filed = pd.to_datetime(table.schedule_filed, format="%Y-%m-%d")
     shares = pd.to_datetime(table.loc[known, "shares_as_of"], format="%Y-%m-%d")
     reported = pd.to_datetime(table.loc[known, "shares_filed"], format="%Y-%m-%d")
+    earliest_filing = pd.Timestamp(controls.get("minimum_filing_date", controls["minimum_fact_date"]))
     if (
         not table.as_of.eq(controls["as_of"]).all()
         or not ((filed > as_of) & (filed < first_decision)).all()
         or not shares.between(pd.Timestamp(controls["minimum_fact_date"]), as_of).all()
-        or not ((shares <= reported) & (reported <= as_of)).all()
+        or not reported.between(earliest_filing, as_of).all()
+        or not shares.le(reported).all()
     ):
         raise AnalyticsError("Size inputs must be disclosed before the relevant cutoffs.")
     for name in ["fund_value_usd", "fund_shares", "schedule_row", "shares_outstanding", "share_multiplier"]:
@@ -181,8 +183,26 @@ def summarize_pairs(
     ).join(stats)
 
 
+def validate_contrasts(sample: pd.DataFrame, *, alpha: float, require_halves: bool = False) -> None:
+    """Check the evidence before any reductions that could skip a missing test."""
+    fields = ["difference", "holm"]
+    if require_halves:
+        fields.extend(["first_half", "second_half"])
+    if (
+        not 0 < alpha < 1 or sample.empty or not set(fields) <= set(sample)
+        or sample[fields].isna().any().any()
+        or any(dtype.kind not in "iuf" for dtype in sample[fields].dtypes)
+        or not np.isfinite(sample[fields]).all().all()
+        or not sample.holm.between(0, 1).all()
+    ):
+        raise AnalyticsError("Expected finite contrasts and valid Holm probabilities.")
+
+
 def assess_stability(primary: pd.DataFrame, *, alpha: float) -> pd.DataFrame:
     """Require monotonicity, within-index agreement, temporal replication and support."""
+    validate_contrasts(primary, alpha=alpha, require_halves=True)
+    if primary[["rule", "metric"]].isna().any().any():
+        raise AnalyticsError("Missing rule or metric for a stability contrast.")
     rows = []
     for (rule, metric), group in primary.groupby(["rule", "metric"], sort=False):
         if len(group) != len(contrasts()) or set(group.contrast) != set(contrasts()):
