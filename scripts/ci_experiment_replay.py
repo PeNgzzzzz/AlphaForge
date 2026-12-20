@@ -1,4 +1,4 @@
-"""Exercise the installed AlphaForge CLI across CI jobs using only same-workflow bundles."""
+"""Export synthetic experiments and check the installed CLI against trusted local bundles."""
 
 from __future__ import annotations
 
@@ -262,7 +262,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     producer = commands.add_parser("export")
-    consumer = commands.add_parser("replay", help="Execute only trusted same-workflow snapshots.")
+    consumer = commands.add_parser("replay", help="Execute only snapshots from a trusted source.")
     producer.add_argument("--bundles", type=Path, required=True)
     consumer.add_argument(
         "--bundles", type=Path, required=True, help="Local bundle directory or raw Actions ZIP.",

@@ -1,13 +1,13 @@
 # AlphaForge
 
-[![CI](https://github.com/PeNgzzzzz/AlphaForge/actions/workflows/ci.yml/badge.svg)](https://github.com/PeNgzzzzz/AlphaForge/actions/workflows/ci.yml)
+[![CI](https://github.com/PeNgzzzzz/AlphaForge/actions/workflows/ci.yml/badge.svg?event=pull_request)](https://github.com/PeNgzzzzz/AlphaForge/actions/workflows/ci.yml?query=event%3Apull_request)
 [![License](https://img.shields.io/github/license/PeNgzzzzz/AlphaForge)](LICENSE)
 
 AlphaForge is a Python workbench for daily equity research. Build cross-sectional
 signals, carry one portfolio across walk-forward windows and verify its trades
 by replaying the experiment.
 
-[Install](#installation) · [Research findings](#research-findings) · [Timing assumptions](#timing-and-evaluation-conventions) · [Results](RESULTS.md) · [Benchmark](RESULTS.md#walk-forward-training-replay-benchmark) · [CI verification](RESULTS.md#github-actions-verification)
+[Install](#installation) · [Research findings](#research-findings) · [Timing assumptions](#timing-and-evaluation-conventions) · [Results](RESULTS.md) · [Benchmark](RESULTS.md#walk-forward-training-replay-benchmark) · [Testing](#testing)
 
 ## Quick Start
 
@@ -64,7 +64,7 @@ the ranking itself worked and whether training on smaller companies helped.
 The portfolio figures include costs. Signal spreads compare the strongest
 and weakest fifths before costs, from the next close through five sessions
 later. The [historical studies](RESULTS.md#four-year-validation) require
-separate market data. The [CI replay](#cross-environment-replay-in-ci)
+separate market data. The [replay test](#experiment-replay)
 uses two small synthetic experiments that ship with the repository.
 
 ## Installation
@@ -76,9 +76,8 @@ python -m pip install --upgrade pip
 python -m pip install -e '.[dev]'
 ```
 
-AlphaForge supports Python 3.10 and newer. The [CI matrix](#pandas-compatibility-in-ci)
-covers Python 3.10 through 3.14. The committed `.python-version` selects
-Python 3.14 for local version managers that honor it.
+AlphaForge requires **Python 3.14 or newer**. The local version file and
+[PR check](#testing) both select Python 3.14. Only this minor version is tested.
 
 ## Reference
 
@@ -114,7 +113,7 @@ Python 3.14 for local version managers that honor it.
 - [Experiment fingerprints](#experiment-fingerprints) for active inputs, package sources, runtime versions and daily universe eligibility.
 - [Archive experiment inputs and dependencies](#archive-experiment-inputs-and-dependencies) for replay from a copied run directory.
 - [Export and import a complete experiment](#export-and-import-a-complete-experiment) with the original Python sources, data, reports and a per-file SHA-256 manifest.
-- [Cross-environment replay in CI](#cross-environment-replay-in-ci) to check package migration, controlled version changes and recovery with archived sources.
+- [Experiment replay](#experiment-replay) to check package migration, source changes and recovery with archived sources.
 - [Replay a saved experiment](#verify-a-saved-experiment) to check returns, holdings and trades against a fresh execution.
 - [Walk-forward run comparisons](#compare-walk-forward-experiments) with checks on trading dates, benchmark returns, fees and rolling windows before ranking.
 - Config-driven CLI workflows for validation, dataset building, backtesting, reporting, parameter sweeps, walk-forward evaluation, and experiment comparison.
@@ -298,8 +297,7 @@ Python 3.14 for local version managers that honor it.
 │       ├── risk/
 │       └── signals/
 ├── tests/
-├── pyproject.toml
-└── setup.py
+└── pyproject.toml
 ```
 
 </details>
@@ -1717,7 +1715,7 @@ how equal returns can hide different inputs.
 | --- | --- |
 | `data_sha256` | File role, raw bytes, byte count, price adjustment and column mappings. Includes OHLCV, the configured benchmark, corporate actions for split adjustments and the reference files the dataset loads. |
 | `code_sha256` | Every `.py` file under the installed `alphaforge` package, keyed by its relative path. Includes local edits and new source files. Excludes caches, tests outside the package, documentation and outputs. |
-| `environment_sha256` | Python implementation and version, OS family, machine architecture and installed versions of NumPy, pandas, PyArrow and Matplotlib. Includes `tomli` on Python 3.10. |
+| `environment_sha256` | Python implementation and version, OS family, machine architecture and installed versions of NumPy, pandas, PyArrow and Matplotlib. |
 | `universe_sha256` | Effective screening rules plus the sorted eligible symbols on every input date, including dates with zero eligible names. Without a filter, every observed date and symbol pair qualifies. |
 
 The data and universe checks cover the **full input sample**, including
@@ -2692,205 +2690,57 @@ The DJIA tests bind their synthetic inputs to the four-year study settings
 before validating paths. Running the [historical study](#run-the-frozen-four-year-study)
 itself still requires the frozen DJIA and SPY inputs.
 
-Run the full suite from the project root with the same warning policy as CI.
+Pull requests targeting `main` run one [required-checks job](.github/workflows/ci.yml)
+on Ubuntu 24.04. It reads Python 3.14 from [`.python-version`](.python-version),
+installs the [reference runtime](.github/replay-requirements.txt) and runs the
+full suite with warnings treated as errors. A newer commit on the same PR
+cancels the previous run. Merging the PR does not rerun the suite.
+
+To reproduce the check in a fresh Python 3.14 environment, run these commands
+from the repository root.
 
 ```bash
-./.venv/bin/python -m pytest -q -W error
+python -m pip install --only-binary=:all: -r .github/replay-requirements.txt '.[dev]'
+python -m pip check
+python -m pytest -q -W error
 ```
 
-See the [recorded GitHub Actions results](RESULTS.md#github-actions-verification)
-for the Ubuntu matrix and Ubuntu-to-macOS replay. To check a new run,
-[download and audit its evidence](#audit-a-completed-pr-run) from
-[CI workflow runs](https://github.com/PeNgzzzzz/AlphaForge/actions/workflows/ci.yml).
+### Experiment replay
 
-### pandas compatibility in CI
+The [installed CLI tests](tests/test_ci_experiment_replay.py) export a synthetic
+momentum sweep and a walk-forward run. They import both into a new directory,
+move the index and compare all nine result tables. A temporary source edit must
+trigger a code mismatch while the numbers still match. Replaying the saved
+source must restore `verified`. These checks run inside pytest on one machine.
 
-For branch protection, require the stable GitHub Actions check named
-`required-checks`. It requires the full Python and pandas matrix, experiment export
-and all [replay jobs](#cross-environment-replay-in-ci) to succeed. A failed,
-skipped or cancelled prerequisite fails the aggregate check.
-
-The [test job](.github/workflows/ci.yml) runs eight times on Ubuntu for
-pushes and pull requests targeting `main`. Five jobs allow pip to resolve
-compatible releases from `.[dev]`. Three additional jobs keep Python
-constant while specifying exact pandas versions.
-
-| Python | pandas requirement | Coverage |
-| --- | --- | --- |
-| 3.10, 3.11, 3.12, 3.13, 3.14 | `pandas` | Dependency upgrades on each supported interpreter |
-| 3.13 | `pandas==2.3.3` | Declared minimum |
-| 3.13 | `pandas==3.0.2` | pandas version in the replay reference environment |
-| 3.13 | `pandas==3.1.2` | Unified CSV parser and updated assignment warnings |
-
-Only pandas is pinned in the three extra jobs. Other dependencies can
-change. A floating job can resolve to the same version as a pinned job
-today and diverge on the next release.
-
-All eight jobs run `pip check`, print the Python and package versions,
-then run the entire suite. [pytest's warning filter](https://docs.pytest.org/en/stable/how-to/capture-warnings.html)
-turns unexpected warnings into errors during collection and test execution.
-A failing job blocks `required-checks`. Other combinations keep running
-so their logs are available for comparison. The pinned experiment replay
-jobs below have their own dependency lock.
-
-To reproduce a failing combination, use a fresh environment. This example
-selects the minimum pandas release. Change `python3.13` and `PANDAS_SPEC`
-to match the job, using `pandas` for a floating run.
+To inspect the reports in the same environment, use a fresh directory and only
+run source snapshots you trust.
 
 ```bash
-work="$(mktemp -d)"
-python3.13 -m venv "$work"
-py="$work/bin/python"
-PANDAS_SPEC="pandas==2.3.3"
-"$py" -m pip install --upgrade pip
-"$py" -m pip install --upgrade -e '.[dev]' "$PANDAS_SPEC"
-"$py" -m pip check
-"$py" -VV
-"$py" -m pip list
-"$py" -m pytest -q -W error
+work=$(mktemp -d)
+python -I -B scripts/ci_experiment_replay.py export --bundles "$work/bundles"
+python -I -B scripts/ci_experiment_replay.py replay --case baseline \
+  --bundles "$work/bundles" --output "$work/reports"
 ```
 
-To reproduce the [NumPy 2.5.5 regression](RESULTS.md#numpy-255-compatibility),
-use Python 3.13 and append `"numpy==2.5.5"` to the installation command
-that uses `"$PANDAS_SPEC"`. Run once with `pandas==2.3.3` and once with
-`pandas==3.0.2` in separate environments. The CI matrix keeps NumPy
-floating on each supported Python version.
+See the [latest PR runs](https://github.com/PeNgzzzzz/AlphaForge/actions/workflows/ci.yml?query=event%3Apull_request)
+for current results. The [archived matrix results](RESULTS.md#github-actions-verification)
+record earlier Python, package and operating system comparisons.
 
-If the failure only occurs with a newer dependency, compare the version
-lists and rerun the failing test with `-W error`. When a warning is an
-expected part of a function's contract, assert it locally with `pytest.warns`.
+### Audit an archived matrix run
 
-### Cross-environment replay in CI
-
-In the [CI workflow](.github/workflows/ci.yml), `export-experiments` runs
-the CLI on Ubuntu with Python 3.14. It creates a momentum sweep and a
-Stage 4 walk-forward experiment from synthetic data.
-Before export, each run's `requirements.lock` must match the full
-[reference pin list](.github/replay-requirements.txt), including indirect
-dependencies. Only the two ZIPs pass to `replay-experiments`. Each receiver
-checks out the source and CI tooling without `configs/` or `data/` and installs
-the project with those pins into a fresh virtual environment. The regular
-test matrix resolves its dependencies separately.
-
-The [replay script](scripts/ci_experiment_replay.py) imports both runs,
-moves the experiment root, verifies by run ID and re-exports each run.
-The new ZIP's file list, sizes and SHA-256 values must equal the original
-manifest. Compression may vary across systems.
-
-| Receiver | Required evidence |
-| --- | --- |
-| `baseline` | Same Python patch, OS and pins. `import-run --verify` succeeds. A temporary copy with one added comment in `__init__.py` triggers only a code mismatch. Replaying the original snapshot from this changed installation returns `verified`. |
-| `python` | Python 3.13 with the same package pins. Only the interpreter version changes. |
-| `platform` | macOS with the producer's Python patch and pins. The OS must change. The machine architecture may also change. |
-| `numpy` | Replacing NumPy 2.4.4 with 2.4.3 changes both the environment fingerprint and dependency lock. |
-| `six` | Replacing the indirect dependency `six` 1.17.0 with 1.16.0 changes only the lock. |
-
-All cases require matching data, universe, effective configuration,
-summaries, sweep candidates and all eight walk-forward tables. That includes
-six daily rows, 24 positions and five trades. Both installed and archived
-code must produce `results_status=matched`. In the four changed environments
-the overall status must remain `mismatch` even with the original source.
-Every expected mismatch requires exit code 1 **and** a fresh
-`verification.json` identifying exactly the expected differences.
-A crash, missing ledger, extra change or unexpected success fails the check.
-
-The receiver uses the producing job's artifact ID and rejects
-[download digest mismatches](https://github.com/actions/download-artifact/blob/v8.0.2/action.yml).
-It downloads the raw artifact with `skip-decompress: true` to avoid the
-[Node extraction warning](https://github.com/actions/toolkit/issues/2003).
-Before writing any bundles, the Python driver checks that the outer ZIP
-contains exactly one `sweep.zip` and one `walk-forward.zip`. It then
-checks the imported results with installed code before running saved code.
-Local `replay --bundles` accepts either this outer ZIP or the directory
-created by `export`.
-
-Use this script only with trusted ZIPs you just generated. The added
-comment simulates a later source revision. This test does not establish
-compatibility with arbitrary releases or authenticate third-party archives.
-
-**Inspect a failure.** In the workflow run, open `replay-<scenario>-<attempt>`
-for the verification JSON and text reports (seven days). The transfer ZIPs
-expire after one day. Rerun the producer and receivers together if needed.
-The [hosted results](RESULTS.md#github-actions-verification) and
-[local controls](RESULTS.md#cross-environment-replay-checks) show how to
-distinguish dependency drift from a numerical regression.
-
-**Reproduce locally.** From the repository root, use disposable environments
-with Python 3.14 and 3.13 available. The dependency controls change
-packages only in the disposable 3.14 environment. Changing the OS requires
-another host.
+For a previously saved 15-job PR run, set `archive` to the directory holding
+`run.json`, `jobs.json`, `artifacts.json` and all six original ZIP files.
+Supply the recorded run ID and full PR head commit.
 
 ```bash
-mkdir -p artifacts
-work=$(mktemp -d artifacts/ci-replay.XXXXXXXX)
-python3.14 -m venv "$work/reference"
-python3.13 -m venv "$work/other"
-for env in reference other; do
-  "$work/$env/bin/python" -m pip install --only-binary=:all: -r .github/replay-requirements.txt .
-  "$work/$env/bin/python" -m pip check
-done
-
-driver=scripts/ci_experiment_replay.py
-py="$work/reference/bin/python"
-"$py" -I -B "$driver" export --bundles "$work/bundles"
-"$py" -I -B "$driver" replay --bundles "$work/bundles" --case baseline --output "$work/baseline"
-"$work/other/bin/python" -I -B "$driver" replay \
-  --bundles "$work/bundles" --case python --output "$work/python"
-
-"$py" -m pip install --only-binary=:all: --no-deps six==1.16.0
-"$py" -I -B "$driver" replay --bundles "$work/bundles" --case six --output "$work/six"
-"$py" -m pip install --only-binary=:all: --no-deps six==1.17.0 numpy==2.4.3
-"$py" -I -B "$driver" replay --bundles "$work/bundles" --case numpy --output "$work/numpy"
+python scripts/audit_ci_run.py "$archive" --run-id "$run_id" --head "$head_sha"
 ```
 
-For `platform`, transfer the original two ZIPs to a second OS running the
-same project revision and exact Python patch. Install the reference pins
-and project there as above. From the project root, run the following with
-the fresh environment active and the ZIPs in `incoming/`.
-
-```bash
-python -I -B scripts/ci_experiment_replay.py replay \
-  --case platform --bundles incoming --output artifacts/platform-check
-```
-
-### Audit a completed PR run
-
-Use a checkout of the PR head, `jq` and an authenticated GitHub CLI with
-Actions read access. Set `run_id` to the number at the end of the run URL.
-The producer ZIP expires after one day and the five report ZIPs after
-seven. Save the raw files and API responses together before they expire.
-
-```bash
-(
-set -euo pipefail
-api=repos/PeNgzzzzz/AlphaForge/actions
-mkdir -p artifacts/github_actions
-out="$(mktemp -d "artifacts/github_actions/${run_id:?Set run_id to the Actions run ID}.XXXXXX")"
-echo "$out"
-gh api "$api/runs/$run_id" > "$out/run.json"
-gh api "$api/runs/$run_id/jobs?per_page=100" > "$out/jobs.json"
-gh api "$api/runs/$run_id/artifacts?per_page=100" > "$out/artifacts.json"
-attempt="$(jq -r .run_attempt "$out/run.json")"
-jq -r --arg suffix "-$attempt" '.artifacts[] | select(.name | endswith($suffix)) | .id' \
-  "$out/artifacts.json" | while read -r id; do
-    gh api "$api/artifacts/$id/zip" > "$out/$id.zip"
-done
-./.venv/bin/python scripts/audit_ci_run.py "$out" --run-id "$run_id" --head "$(git rev-parse HEAD)"
-)
-```
-
-The last command works offline with Python 3.10 or later. The
-[auditor](scripts/audit_ci_run.py) reads the archives without running saved
-code. It checks all 15 job names and outcomes and binds each ZIP to the run,
-PR head and GitHub SHA-256 digest. It requires one complete attempt.
-Use **Re-run all jobs** if a partial rerun has mixed results from different
-attempts.
-
-Expect four `verified` reports and 18 controlled `mismatch` reports. All
-22 must match the producer's inputs and results. The 99 table checks use
-`rtol=1e-9` and `atol=1e-12`. Read the individual Actions logs for test
-counts and installed versions. The [historical CSV checks](RESULTS.md#numpy-255-compatibility)
-use a separate local archive.
+The [offline auditor](scripts/audit_ci_run.py) checks the job list, attempt,
+commit, ZIP digests and 22 reports without executing archived code. It applies
+only to that historical format. The current PR check writes its results to the
+test log and uploads no bundles.
 
 ## Limitations
 

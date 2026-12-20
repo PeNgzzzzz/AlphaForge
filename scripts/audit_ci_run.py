@@ -1,4 +1,4 @@
-"""Audit a saved GitHub Actions PR run without executing any archived code."""
+"""Audit archived 15-job PR runs offline without executing saved code."""
 
 from __future__ import annotations
 

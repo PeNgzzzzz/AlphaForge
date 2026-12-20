@@ -1,4 +1,4 @@
-"""Contract tests for the installed-CLI checks shared by producer and receiver CI jobs."""
+"""Exercise export, replay and drift detection with the installed CLI."""
 
 from __future__ import annotations
 
@@ -20,22 +20,11 @@ replay = module_from_spec(spec)
 spec.loader.exec_module(replay)
 
 
-def test_matrix_scenarios_and_real_package_changes_agree_with_the_checker():
-    github = SCRIPT.parents[1] / ".github"
-    workflow = (github / "workflows/ci.yml").read_text()
-    matrix = workflow.split("  replay-experiments:")[1].split("    runs-on:")[0]
-    rows = matrix.split("- scenario: ")[1:]
-    scenarios = {row.splitlines()[0]: row for row in rows}
-    assert set(scenarios) == set(replay.CASES)
-    assert 'python: "3.13"' in scenarios["python"]
-    assert "runner: macos-" in scenarios["platform"]
-    assert "runner: ubuntu-" in scenarios["baseline"]
-    pins = (github / "replay-requirements.txt").read_text()
+def test_local_dependency_controls_start_from_the_reference_pins():
+    pins = (SCRIPT.parents[1] / ".github/replay-requirements.txt").read_text().splitlines()
     for name, versions in replay.DEPENDENCY_CHANGES.items():
-        assert f"{name}=={versions['saved']}" in pins.splitlines()
-        assert f"change: {name}=={versions['current']}" in scenarios[name]
+        assert f"{name}=={versions['saved']}" in pins
         assert versions["saved"] != versions["current"]
-    assert matrix.count("change: ") == len(replay.DEPENDENCY_CHANGES)
 
 
 def test_reference_pins_must_cover_the_whole_runtime_lock_exactly(tmp_path):

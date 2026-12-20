@@ -16,7 +16,7 @@ coverage.
 | [Ranking skill](#momentum-signal-diagnostics) | Check return horizons, quintiles, signal age and market state. Follow [block resampling, permutations and multiple testing](#statistical-robustness-of-momentum) into the [time holdout](#momentum-on-the-2025-holdout) and [S&P 500 comparison](#momentum-across-stock-universes). |
 | [Training and size](#momentum-across-market-caps) | Compare S&P 500, 400 and 600 stocks within industries. [Settle exits and vary the training pool](#exit-settlement-and-local-retraining), then [repeat across years](#size-and-reselection-in-two-earlier-years). |
 | [Data quality](#historical-source-checks) | Trace [one price through three training choices](#closing-prices-and-independent-returns). Measure [157 vacant seat-days](#historical-seat-shortfalls) separately and [together with nine unresolved returns](#vacant-seats-and-missing-returns-together). |
-| [Reproducibility](#github-actions-verification) | Inspect the hosted test matrix and replay reports. Compare [local controls](#cross-environment-replay-checks), [NumPy 2.5.5 compatibility](#numpy-255-compatibility) and the [training benchmark](#walk-forward-training-replay-benchmark). |
+| [Reproducibility](#github-actions-verification) | Inspect the archived test matrix and replay reports. Compare [local controls](#cross-environment-replay-checks), [NumPy 2.5.5 compatibility](#numpy-255-compatibility) and the [training benchmark](#walk-forward-training-replay-benchmark). |
 
 ### How to read the estimates
 
@@ -598,6 +598,10 @@ interpreter and installed binaries.
 
 ### GitHub Actions verification
 
+The results below come from the former 15-job workflow. The [current PR
+check](README.md#testing) runs the suite once on Python 3.14, including
+the two synthetic replay experiments.
+
 #### Frozen research acceptance
 
 [CI #257](https://github.com/PeNgzzzzz/AlphaForge/actions/runs/50431459341) on 2026-12-19 ran against the frozen study snapshot
@@ -643,7 +647,7 @@ returns and a **+1.5288%** cumulative return on the synthetic fixture.
 After this snapshot, [12 regression cases for the audit](tests/test_audit_ci_run.py)
 and [two tolerance checks](tests/test_ci_experiment_replay.py)
 raised the local suite to **2,006 tests**, all passing. See the [PR checks](https://github.com/PeNgzzzzz/AlphaForge/pull/126/checks)
-and [offline audit procedure](README.md#audit-a-completed-pr-run).
+and [offline audit procedure](README.md#audit-an-archived-matrix-run).
 
 **Historical validation ran separately.** On macOS arm64 with Python
 3.14.4, pandas 3.0.2 and NumPy 2.4.4, fresh local runs of the
@@ -677,8 +681,8 @@ links open the individual logs with the installed package versions.
 | [3.13.18](https://github.com/PeNgzzzzz/AlphaForge/actions/runs/49469206401/job/152285041046) | `pandas==3.1.2` | 3.1.2 | 2.5.5 |
 
 The floating and pinned 3.1.2 jobs resolved to the same pandas version
-on Python 3.13. Only the pinned job guarantees coverage of 3.1.2 when
-newer releases become available.
+on Python 3.13. The pinned job kept 3.1.2 in that matrix independently of
+newer releases.
 
 ##### Replay across runners
 
@@ -715,7 +719,7 @@ unexpected or traversal entries are rejected before extraction.
 
 ### Cross-environment replay checks
 
-The [CI replay workflow](README.md#cross-environment-replay-in-ci) transfers
+The former CI workflow transferred
 a momentum sweep and a Stage 4 walk-forward run. CPython 3.14.4 on Darwin
 arm64 produced the local bundles. Both runs captured all 13 reference pins.
 Using NumPy 2.4.3 on the producer caused the export check to stop before
@@ -740,7 +744,7 @@ the four environments. Four returned `verified` and 14 identified the
 intended differences. All 18 returned `results_status=matched`. The three
 sweep candidates and eight walk-forward tables gave 81 table checks across
 these repeated runs. Each replay CSV matched its original bytes locally.
-The CI criterion uses the verifier's keyed comparisons and numerical
+The workflow used the verifier's keyed comparisons and numerical
 tolerances. All walk-forward replays matched the synthetic +1.5288% net
 return, 24 positions and five trades.
 
@@ -781,7 +785,7 @@ PY
 
 #### NumPy 2.5.5 compatibility
 
-**All eight [CI combinations](README.md#pandas-compatibility-in-ci) passed
+**All eight former CI combinations passed
 locally on 2026-12-19.** Each ran in its own macOS arm64 environment
 with the repository fixtures and no downloaded research cache.
 `pip check` passed throughout. With pytest 9.2.0, the unchanged command
@@ -892,10 +896,9 @@ All 81 repeated CSV comparisons were byte-identical.
 
 #### Local test matrix
 
-The [CI matrix](README.md#pandas-compatibility-in-ci) has five Python
-jobs with floating dependencies. Its three [additional combinations](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/run-job-variations#expanding-or-adding-matrix-configurations)
-use Python 3.13 and an exact pandas version. They keep coverage of the
-old CSV parser even when a new pandas release becomes the default.
+The former workflow tested five Python versions with floating dependencies
+and three additional pandas versions on Python 3.13. The pinned versions
+kept the older CSV parser under test as new pandas releases appeared.
 
 This earlier local run preceded the five outer ZIP tests. Each row
 used a fresh virtual environment on macOS arm64, installed

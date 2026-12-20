@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, fields
 from pathlib import Path
+import tomllib
 from typing import Any, Mapping
 
 from alphaforge.common.errors import AlphaForgeError
@@ -20,11 +21,6 @@ from alphaforge.common.validation import (
     normalize_unique_non_empty_string_pair_sequence as _common_string_pair_sequence,
     normalize_unique_non_empty_string_sequence as _common_string_sequence,
 )
-
-try:
-    import tomllib
-except ModuleNotFoundError:  # pragma: no cover - Python 3.9 fallback
-    import tomli as tomllib
 
 
 class ConfigError(AlphaForgeError):

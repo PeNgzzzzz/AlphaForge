@@ -1,15 +1,11 @@
 """Shared fixtures for offline study tests."""
 
 from pathlib import Path
+import tomllib
 
 import pytest
 
 from alphaforge.common.config import AlphaForgeConfig, parse_pipeline_config
-
-try:
-    import tomllib
-except ModuleNotFoundError:  # Python 3.10
-    import tomli as tomllib
 
 
 @pytest.fixture(scope="module")

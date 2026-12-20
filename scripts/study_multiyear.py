@@ -5,13 +5,9 @@ from __future__ import annotations
 import argparse
 import hashlib
 from pathlib import Path
+import tomllib
 
 import pandas as pd
-
-try:
-    import tomllib
-except ModuleNotFoundError:  # Python 3.10
-    import tomli as tomllib
 
 from alphaforge.cli.artifacts import parse_artifact_json, write_artifact_bundle
 from alphaforge.cli.errors import WorkflowError
