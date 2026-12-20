@@ -2203,10 +2203,12 @@ holdout for evaluation.
   use their values at that close for both fill timings. A halt first reported
   at `t` cannot cancel a purchase at `t-1`. Custom flags, stagger buckets,
   limits and trading rates on row `t` must already describe the fill at
-  `t-1`. Keep them separate from the end-of-interval quote, portfolio
-  targets, realized weights and return contributions. The borrow fee
-  on row `t` accrues on that interval's
-  actual short exposure. Callers must verify the timing of custom inputs,
+  `t-1`. Give custom weights and rates names distinct from price fields
+  and generated execution columns. For example, `delayed_target_weight`
+  cannot double as a commission rate. An explicit `target_weight` input
+  and a separate `commission_rate_bps` input are supported. The borrow fee
+  on row `t` accrues on that interval's actual short exposure.
+  Callers must verify the timing of custom inputs,
   including renamed external data.
 - **Walk-forward IC and coverage.** Each train or test window uses only labels
   whose final close falls within that window. For `forward_return_2d`, the

@@ -673,6 +673,52 @@ def test_existing_cost_input_cannot_be_replaced_by_the_result_it_will_charge(fie
         run_daily_backtest(frame, commission_bps_column=field)
 
 
+def test_all_execution_outputs_are_protected_from_commission_aliases() -> None:
+    """Include new panel diagnostics automatically as the engine evolves."""
+    frame = _panel_with_weights([
+        ("2026-01-05", "A", 100., .5), ("2026-01-06", "A", 200., 0.),
+    ])
+    _, panel = run_daily_backtest(frame, return_panel=True)
+    for field in panel.columns.difference(frame.columns):
+        if field == "commission_rate_bps":
+            continue
+        with pytest.raises(BacktestError, match=field):
+            run_daily_backtest(frame.assign(**{field: 250.}), commission_bps_column=field)
+
+
+@pytest.mark.parametrize("field", [
+    "asset_return", "max_trade_weight", "participation_trade_weight_limit",
+])
+def test_custom_weight_cannot_be_overwritten_before_the_delay(field: str) -> None:
+    frame = _panel_with_weights([
+        ("2026-01-05", "A", 100., .5), ("2026-01-06", "A", 200., 0.),
+    ]).rename(columns={"portfolio_weight": field})
+    with pytest.raises(BacktestError, match=field):
+        run_daily_backtest(frame, weight_column=field)
+
+
+def test_ledger_and_backtest_reject_a_borrow_fee_shadowed_by_the_panel() -> None:
+    frame = _panel_with_weights([
+        ("2026-01-05", "A", 100., -.5), ("2026-01-06", "A", 100., 0.),
+    ]).assign(fill_delay_periods=252.)
+    for build in (build_position_ledger, run_daily_backtest):
+        with pytest.raises(BacktestError, match="fill_delay_periods"):
+            build(frame, borrow_fee_bps_column="fill_delay_periods")
+
+
+def test_explicit_targets_and_rates_keep_their_own_values() -> None:
+    frame = _panel_with_weights([
+        ("2026-01-05", "A", 100., .5), ("2026-01-06", "A", 200., 0.),
+    ]).rename(columns={"portfolio_weight": "target_weight"})
+    daily = run_daily_backtest(
+        frame.assign(commission_rate_bps=250., is_tradable=True, max_trade_weight=.5),
+        weight_column="target_weight", commission_bps_column="commission_rate_bps",
+        tradable_column="is_tradable", max_trade_weight_column="max_trade_weight",
+    )
+    assert daily.commission_cost.tolist() == pytest.approx([0., .0125])
+    assert daily.net_nav.tolist() == pytest.approx([1., 1.4875])
+
+
 def test_run_daily_backtest_applies_directional_trade_limits() -> None:
     """Explicit buy/sell flags should block only the matching trade direction."""
     frame = _panel_with_weights(

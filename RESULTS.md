@@ -62,6 +62,7 @@ They use synthetic inputs or copies of the example ledgers.
 | --- | --- |
 | [A halt first appears on the day a stock falls from 100 to 40](tests/test_backtest_engine.py) | A purchase at the preceding close earns −60%. The halt blocks the next sale. The same timing applies when the purchase is delayed by one close. |
 | [The portfolio loses 99.9% before a 10 bp entry fee](tests/test_backtest_engine.py) | The fee consumes the remaining equity. The run stops before compounding another return. |
+| [A fee column shares a name with a delayed weight](tests/test_backtest_engine.py) | The engine rejects the ambiguous input. With distinct columns, buying a 50% position at 250 bp costs 125 bp of portfolio value. |
 | [A 3-for-1 split is added after the last quote](tests/test_split_basis.py) | All 12 trailing range, volatility and liquidity features are identical. A 2-for-1 split inside the sample gives two-day ATR of 3.5 in that day's units. |
 | [A signal alias points to a future return](tests/test_feature_cache.py) or [a transform pools dates](tests/test_signal_transform_definitions.py) | Reject the feature plan or transform before ranking. |
 | [Both trade and position files report the same incorrect starting weight](tests/test_walk_forward_trade_demo.py) | The first row of the new fold must still agree with the preceding close. The report rejects the edited ledgers. |

@@ -7,7 +7,12 @@ from typing import Mapping
 import numpy as np
 import pandas as pd
 
-from alphaforge.backtest.settlements import add_settlement_rows, carry_execution_rates, deliver
+from alphaforge.backtest.settlements import (
+    SETTLEMENT_FIELDS,
+    add_settlement_rows,
+    carry_execution_rates,
+    deliver,
+)
 from alphaforge.common.errors import AlphaForgeError
 from alphaforge.common.validation import (
     normalize_choice_string as _common_choice_string,
@@ -20,20 +25,46 @@ from alphaforge.common.validation import (
     parse_numeric_series,
 )
 from alphaforge.data.adjusted_prices import as_traded_columns, return_close_column
-from alphaforge.data.market_data import MARKET_FIELDS, check_split_inputs, validate_price_panel
+from alphaforge.data.market_data import MARKET_FIELDS, validate_price_panel
 
 _BORROW_COST_TRADING_DAYS_PER_YEAR = 252.0
 _TURNOVER_LIMIT_TOLERANCE = 1e-12
 _TURNOVER_BUDGET_FREQUENCIES = {"all", "annual", "monthly"}
 _ASOF_FLAGS = {"trading_is_tradable", "borrow_is_borrowable"}
-_END_OF_INTERVAL_FIELDS = MARKET_FIELDS | {
-    "daily_return", "log_return", "asset_return", "target_weight", "portfolio_weight",
-    "executed_weight", "effective_weight", "post_return_weight", "weight_change",
+# Rates are read after the execution panel is built. A user-supplied column
+# with one of these names would have been replaced by a calculated value.
+_PANEL_OUTPUTS = frozenset(SETTLEMENT_FIELDS) | {
+    "asset_return", "target_weight", "signal_delayed_target_weight", "delayed_target_weight",
+    "delayed_target_date", "fill_timing", "fill_delay_periods", "execution_delay_periods",
+    "is_base_rebalance_date", "is_rebalance_date", "active_rebalance_stagger_bucket",
+    "short_constrained_target_weight", "tradability_constrained_target_weight",
+    "direction_constrained_target_weight", "partial_rebalance_target_weight",
+    "execution_horizon_periods", "execution_horizon_remaining_periods", "execution_horizon_target_weight",
+    "execution_horizon_active", "execution_horizon_applied", "participation_trade_weight_limit",
+    "previous_effective_weight", "executed_weight", "effective_weight", "post_return_weight",
+    "desired_weight_change", "weight_change", "target_turnover_contribution",
+    "target_effective_weight_gap", "target_effective_weight_gap_abs",
+    "short_availability_limit_applied", "tradability_limit_applied", "buy_limit_applied",
+    "sell_limit_applied", "rebalance_stagger_skipped", "partial_rebalance_applied",
+    "participation_limit_applied", "trade_limit_applied", "trade_clip_applied", "cash_limit_applied",
+    "turnover_limit_applied", "turnover_budget_period", "turnover_budget_remaining_before",
+    "turnover_budget_remaining_after", "turnover_budget_applied",
     "target_return_contribution", "gross_return_contribution", "turnover_contribution",
     "commission_cost_contribution", "slippage_cost_contribution", "market_impact_cost_contribution",
     "trading_cost_contribution", "gross_implementation_shortfall_contribution",
-    "gross_implementation_shortfall_contribution_abs",
+    "gross_implementation_shortfall_contribution_abs", "transaction_cost_contribution",
+    "short_exposure", "borrow_cost_contribution",
 }
+# These fields also have an explicit input role. Read them only in that role.
+_PANEL_INPUT_ROLES = {
+    "is_shortable": "shortable_column", "is_tradable": "tradable_column",
+    "is_buyable": "can_buy_column", "is_sellable": "can_sell_column",
+    "rebalance_stagger_bucket": "rebalance_stagger_column", "max_trade_weight": "max_trade_weight_column",
+    "commission_rate_bps": "commission_bps_column", "slippage_rate_bps": "slippage_bps_column",
+    "borrow_fee_bps": "borrow_fee_bps_column",
+}
+_RESERVED_INPUTS = MARKET_FIELDS | _PANEL_OUTPUTS | {"daily_return", "log_return", "portfolio_weight"}
+_RESERVED_WEIGHTS = (MARKET_FIELDS | _PANEL_OUTPUTS | set(_PANEL_INPUT_ROLES)) - {"target_weight"}
 
 
 class BacktestError(AlphaForgeError):
@@ -49,7 +80,8 @@ def _check_execution_inputs(
             continue
         if column not in frame:
             raise BacktestError(f"daily backtest input is missing {option} '{column}'.")
-        if column == weight_column or column in _END_OF_INTERVAL_FIELDS:
+        role = _PANEL_INPUT_ROLES.get(column)
+        if column == weight_column or column in _RESERVED_INPUTS or (role is not None and role != option):
             raise BacktestError(f"{option} cannot use the price, target or backtest output '{column}'.")
         if column in _ASOF_FLAGS and option not in {
             "shortable_column", "tradable_column", "can_buy_column", "can_sell_column",
@@ -185,6 +217,8 @@ def prepare_daily_backtest_panel(
     weight_column = normalize_decision_column(
         weight_column, parameter_name="weight_column", error_factory=BacktestError,
     )
+    if weight_column in _RESERVED_WEIGHTS:
+        raise BacktestError(f"weight_column cannot use a price or backtest output '{weight_column}'.")
     if close_only and max_participation_rate is not None:
         raise BacktestError("Participation limits require observed volume.")
     panel = _prepare_backtest_input(
@@ -193,7 +227,6 @@ def prepare_daily_backtest_panel(
         weight_column=weight_column,
         source="daily backtest input",
     )
-    check_split_inputs(panel, weight_column, error_factory=BacktestError)
     fill_delay_periods = _fill_delay_periods(fill_timing)
     execution_delay = signal_delay + fill_delay_periods
     deliveries = {}
