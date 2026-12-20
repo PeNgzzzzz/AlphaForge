@@ -437,9 +437,9 @@ def test_environment_manifest_only_tracks_relevant_versions(monkeypatch) -> None
     first = fingerprints.environment_version()
     versions = first["versions"]
     assert versions["pandas"] == pd.__version__
-    assert {"python", "implementation", "machine", "system", "numpy", "pyarrow", "matplotlib"} <= (
-        versions.keys()
-    )
+    assert set(versions) == {
+        "python", "implementation", "machine", "system", "numpy", "pandas", "pyarrow", "matplotlib",
+    }
     assert first["sha256"] == fingerprints.digest(versions)
     monkeypatch.setenv("HOSTNAME", "private-host")
     monkeypatch.setenv("VIRTUAL_ENV", "/other/path")

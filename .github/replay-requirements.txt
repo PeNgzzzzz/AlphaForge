@@ -1,4 +1,4 @@
-# Reference environment for the CI replay jobs only. Keep the producer and consumers aligned.
+# Runtime pins shared by the Python 3.14 PR check and local experiment replay.
 contourpy==1.3.3
 cycler==0.12.1
 fonttools==4.62.1

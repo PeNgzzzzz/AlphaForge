@@ -10,7 +10,6 @@ from pathlib import Path
 import platform
 import re
 import subprocess
-import sys
 from typing import Any, Iterable
 
 import pandas as pd
@@ -167,7 +166,7 @@ def environment_version() -> dict[str, Any]:
         "system": platform.system(),
         "machine": platform.machine(),
     }
-    for name in CORE_DEPENDENCIES + (("tomli",) if sys.version_info < (3, 11) else ()):
+    for name in CORE_DEPENDENCIES:
         try:
             versions[name] = package_metadata.version(name)
         except package_metadata.PackageNotFoundError as exc:
