@@ -7,7 +7,6 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from alphaforge.common.csv_io import read_csv_round_trip
 from alphaforge.data._validation import (
     DataValidationError,
     PathLike,
@@ -15,6 +14,7 @@ from alphaforge.data._validation import (
     parse_daily_dates,
     parse_optional_numeric_column,
     parse_symbols,
+    read_symbol_csv,
 )
 
 CANONICAL_BORROW_AVAILABILITY_COLUMNS = (
@@ -37,7 +37,7 @@ def load_borrow_availability(
     suffix = file_path.suffix.lower()
 
     if suffix == ".csv":
-        frame = read_csv_round_trip(file_path)
+        frame = read_symbol_csv(file_path)
     elif suffix == ".parquet":
         frame = pd.read_parquet(file_path)
     else:

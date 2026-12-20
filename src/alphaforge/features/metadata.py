@@ -245,6 +245,7 @@ def build_research_dataset_feature_metadata(
 
     _append_optional_window_features(
         add,
+        split_adjusted=split_adjusted,
         average_true_range_window=average_true_range_window,
         normalized_average_true_range_window=normalized_average_true_range_window,
         amihud_illiquidity_window=amihud_illiquidity_window,
@@ -527,7 +528,9 @@ def build_research_feature_cache_metadata(
     }
 
 
-def _append_optional_window_features(add: Any, **windows: int | None) -> None:
+def _append_optional_window_features(
+    add: Any, *, split_adjusted: bool, **windows: int | None,
+) -> None:
     """Append metadata for optional rolling/range/liquidity features."""
     window_specs = {
         "average_true_range_window": (
@@ -641,6 +644,14 @@ def _append_optional_window_features(add: Any, **windows: int | None) -> None:
             continue
         normalized_window = _normalize_positive_int(window, field_name=window_name)
         column_template, family, source, inputs, timing, missing_policy = spec
+        if split_adjusted and family in {"range", "range_volatility", "liquidity"}:
+            inputs = tuple(
+                "previous return_close" if name == "previous close"
+                else f"raw_{name}" if name in {"open", "high", "low", "close", "volume"}
+                else name for name in inputs
+            )
+            if family != "liquidity" or window_name in {"volume_shock_window", "relative_volume_window"}:
+                inputs = (*inputs, "effective_split_factor")
         add(
             column_template.format(window=normalized_window),
             role="feature",

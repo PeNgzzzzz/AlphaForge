@@ -7,6 +7,25 @@ import pandas as pd
 
 from alphaforge.common.validation import normalize_positive_int as _common_positive_int
 from alphaforge.data import validate_benchmark_returns, validate_ohlcv
+from alphaforge.data.adjusted_prices import as_traded_columns
+from alphaforge.data.market_data import has_split_adjustments
+
+
+def _continuous_prices(dataset: pd.DataFrame) -> pd.DataFrame:
+    """Express each bar in initial share units using only effective splits."""
+    if not has_split_adjustments(dataset):
+        return dataset
+    prices = dataset[["symbol", "return_close"]].rename(columns={"return_close": "close"})
+    for field in ("open", "high", "low"):
+        prices[field] = dataset[f"raw_{field}"] * dataset["effective_split_factor"]
+    return prices
+
+
+def _continuous_volume(dataset: pd.DataFrame) -> pd.Series:
+    """Compare volumes across splits on a common share basis."""
+    if not has_split_adjustments(dataset):
+        return dataset["volume"]
+    return dataset["raw_volume"] / dataset["effective_split_factor"]
 
 
 def attach_garman_klass_volatility(
@@ -36,10 +55,11 @@ def attach_garman_klass_volatility(
         feature_name="garman-klass volatility",
     )
 
+    prices = _continuous_prices(dataset)
     daily_garman_klass_variance = (
-        0.5 * np.log(dataset["high"].div(dataset["low"])).pow(2)
+        0.5 * np.log(prices["high"].div(prices["low"])).pow(2)
         - (2.0 * np.log(2.0) - 1.0)
-        * np.log(dataset["close"].div(dataset["open"])).pow(2)
+        * np.log(prices["close"].div(prices["open"])).pow(2)
     )
     rolling_variance = daily_garman_klass_variance.groupby(
         dataset["symbol"],
@@ -81,8 +101,9 @@ def attach_parkinson_volatility(
         feature_name="parkinson volatility",
     )
 
+    prices = _continuous_prices(dataset)
     daily_parkinson_variance = (
-        np.log(dataset["high"].div(dataset["low"])).pow(2)
+        np.log(prices["high"].div(prices["low"])).pow(2)
         / (4.0 * np.log(2.0))
     )
     dataset[column_name] = daily_parkinson_variance.groupby(
@@ -170,7 +191,7 @@ def attach_normalized_average_true_range(
     dataset[column_name] = _compute_average_true_range_by_symbol(
         dataset,
         window=window,
-    ).div(dataset["close"])
+    ).div(dataset[as_traded_columns(dataset)[0]])
     dataset[column_name] = dataset[column_name].mask(~np.isfinite(dataset[column_name]))
     return dataset
 
@@ -340,7 +361,7 @@ def attach_volume_shock(
         feature_name="volume shock",
     )
 
-    log_volume = _compute_positive_log_series(dataset["volume"])
+    log_volume = _compute_positive_log_series(_continuous_volume(dataset))
 
     lagged_mean = log_volume.groupby(dataset["symbol"], sort=False).transform(
         lambda values: values.shift(1).rolling(
@@ -380,13 +401,14 @@ def attach_relative_volume(
         feature_name="relative volume",
     )
 
-    lagged_average_volume = dataset.groupby("symbol", sort=False)["volume"].transform(
+    volume = _continuous_volume(dataset)
+    lagged_average_volume = volume.groupby(dataset["symbol"], sort=False).transform(
         lambda values: values.shift(1).rolling(
             window=window,
             min_periods=window,
         ).mean()
     )
-    dataset[column_name] = dataset["volume"].div(
+    dataset[column_name] = volume.div(
         lagged_average_volume.where(lagged_average_volume > 0.0)
     )
     dataset[column_name] = dataset[column_name].mask(~np.isfinite(dataset[column_name]))
@@ -398,9 +420,9 @@ def _compute_average_true_range_by_symbol(
     *,
     window: int,
 ) -> pd.Series:
-    """Compute a trailing average true range series within each symbol."""
-    daily_true_range = _compute_daily_true_range(dataset)
-    return daily_true_range.groupby(
+    """Measure a split-neutral window, then quote ATR in today's traded units."""
+    daily_true_range = _compute_daily_true_range(_continuous_prices(dataset))
+    average = daily_true_range.groupby(
         dataset["symbol"],
         sort=False,
     ).transform(
@@ -409,6 +431,9 @@ def _compute_average_true_range_by_symbol(
             min_periods=window,
         ).mean()
     )
+    if has_split_adjustments(dataset):
+        return average / dataset["effective_split_factor"]
+    return average
 
 
 def _compute_daily_true_range(dataset: pd.DataFrame) -> pd.Series:
@@ -422,6 +447,15 @@ def _compute_daily_true_range(dataset: pd.DataFrame) -> pd.Series:
         ),
         axis=1,
     ).max(axis=1, skipna=True)
+
+
+def _rogers_satchell_variance(prices: pd.DataFrame) -> pd.Series:
+    return (
+        np.log(prices["high"].div(prices["open"]))
+        * np.log(prices["high"].div(prices["close"]))
+        + np.log(prices["low"].div(prices["open"]))
+        * np.log(prices["low"].div(prices["close"]))
+    )
 
 
 def attach_rogers_satchell_volatility(
@@ -450,12 +484,7 @@ def attach_rogers_satchell_volatility(
         feature_name="rogers-satchell volatility",
     )
 
-    daily_rogers_satchell_variance = (
-        np.log(dataset["high"].div(dataset["open"]))
-        * np.log(dataset["high"].div(dataset["close"]))
-        + np.log(dataset["low"].div(dataset["open"]))
-        * np.log(dataset["low"].div(dataset["close"]))
-    )
+    daily_rogers_satchell_variance = _rogers_satchell_variance(_continuous_prices(dataset))
     dataset[column_name] = daily_rogers_satchell_variance.groupby(
         dataset["symbol"],
         sort=False,
@@ -503,15 +532,11 @@ def attach_yang_zhang_volatility(
         feature_name="yang-zhang volatility",
     )
 
-    previous_close = dataset.groupby("symbol", sort=False)["close"].shift(1)
-    overnight_returns = np.log(dataset["open"].div(previous_close))
-    open_to_close_returns = np.log(dataset["close"].div(dataset["open"]))
-    daily_rogers_satchell_variance = (
-        np.log(dataset["high"].div(dataset["open"]))
-        * np.log(dataset["high"].div(dataset["close"]))
-        + np.log(dataset["low"].div(dataset["open"]))
-        * np.log(dataset["low"].div(dataset["close"]))
-    )
+    prices = _continuous_prices(dataset)
+    previous_close = prices.groupby("symbol", sort=False)["close"].shift(1)
+    overnight_returns = np.log(prices["open"].div(previous_close))
+    open_to_close_returns = np.log(prices["close"].div(prices["open"]))
+    daily_rogers_satchell_variance = _rogers_satchell_variance(prices)
 
     rolling_overnight_variance = overnight_returns.groupby(
         dataset["symbol"],
@@ -668,7 +693,8 @@ def attach_amihud_illiquidity(
 
 def _compute_daily_dollar_volume(dataset: pd.DataFrame) -> pd.Series:
     """Compute same-day dollar volume from close and share volume."""
-    return dataset["close"].mul(dataset["volume"])
+    close, volume = as_traded_columns(dataset)
+    return dataset[close].mul(dataset[volume])
 
 
 def _compute_positive_log_series(values: pd.Series) -> pd.Series:

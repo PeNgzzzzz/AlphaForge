@@ -166,6 +166,17 @@ def test_residualize_signal_by_date_removes_numeric_exposure() -> None:
     )
 
 
+def test_transform_cannot_pool_past_and_future_closes() -> None:
+    frame = _cross_section_frame(
+        signal_values=[1.0, 2.0, 999.0, -999.0], symbols=["A", "B"],
+        dates=["2024-01-02", "2024-01-03"],
+    )
+    with pytest.raises(ValueError, match="group_columns.*date"):
+        get_signal_transform_definition("rank").apply(
+            frame, score_column="raw_signal", group_columns=("symbol",),
+        )
+
+
 def test_signal_transform_group_columns_trim_and_reject_duplicates() -> None:
     """Registered transform group columns should share sequence validation semantics."""
     frame = _cross_section_frame(

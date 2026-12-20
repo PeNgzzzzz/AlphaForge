@@ -316,6 +316,7 @@ class AlphaForgeConfig:
                 column,
                 parameter_name=name,
                 declared_label=self.diagnostics.forward_return_column,
+                split_adjusted=self.data.price_adjustment == "split_adjusted",
                 error_factory=ConfigError,
             )
 

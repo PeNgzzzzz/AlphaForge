@@ -7,35 +7,19 @@ import pandas as pd
 
 from alphaforge.data._validation import DataValidationError
 from alphaforge.data.corporate_actions import validate_corporate_actions
-from alphaforge.data.market_data import validate_ohlcv
+from alphaforge.data.market_data import SPLIT_COLUMNS, has_split_adjustments, validate_ohlcv
 
 _PRICE_COLUMNS = ("open", "high", "low", "close")
-_FACTOR_COLUMNS = ("price_adjustment_factor", "volume_adjustment_factor")
-_RAW_COLUMNS = ("raw_close", "raw_volume")
-_OUTPUT_COLUMNS = (*_RAW_COLUMNS, "return_close", *_FACTOR_COLUMNS)
-
-
-def _has_split_adjustments(frame: pd.DataFrame) -> bool:
-    """Require the complete set of units when adjustment factors are present."""
-    if not any(column in frame for column in _FACTOR_COLUMNS):
-        return False
-    missing = [name for name in _OUTPUT_COLUMNS if name not in frame]
-    if missing:
-        raise DataValidationError(
-            f"Split-adjusted panel is missing {', '.join(missing)}. "
-            "Rebuild it from unadjusted OHLCV."
-        )
-    return True
 
 
 def as_traded_columns(frame: pd.DataFrame) -> tuple[str, str]:
     """Resolve the close and volume observed in each session's original units."""
-    return _RAW_COLUMNS if _has_split_adjustments(frame) else ("close", "volume")
+    return ("raw_close", "raw_volume") if has_split_adjustments(frame) else ("close", "volume")
 
 
 def return_close_column(frame: pd.DataFrame) -> str:
     """Use a continuous close whose past values are independent of later splits."""
-    return "return_close" if _has_split_adjustments(frame) else "close"
+    return "return_close" if has_split_adjustments(frame) else "close"
 
 
 def apply_split_adjustments(
@@ -51,13 +35,13 @@ def apply_split_adjustments(
     ex-date are rescaled so split events do not create artificial price jumps.
     Ex-date rows themselves are left unchanged because daily prices on the ex-date
     are already assumed to trade on the post-split basis.
-    Keep as-traded close and volume for absolute thresholds and per-share ratios.
+    Keep as-traded bars for historical levels, rolling ranges and per-share ratios.
     For returns and signals, ``return_close`` tracks the value of one share held
     since the first quote, using only splits effective by each observation.
     """
 
     validated_ohlcv = validate_ohlcv(ohlcv, source=ohlcv_source)
-    conflicts = [name for name in _OUTPUT_COLUMNS if name in validated_ohlcv]
+    conflicts = [name for name in SPLIT_COLUMNS if name in validated_ohlcv]
     if conflicts:
         raise DataValidationError(
             f"{ohlcv_source} already contains split adjustment columns: {', '.join(conflicts)}."
@@ -68,8 +52,9 @@ def apply_split_adjustments(
     )
 
     adjusted = validated_ohlcv.copy()
-    adjusted["raw_close"] = adjusted["close"]
-    adjusted["raw_volume"] = adjusted["volume"]
+    for column in (*_PRICE_COLUMNS, "volume"):
+        adjusted[f"raw_{column}"] = adjusted[column]
+    adjusted["effective_split_factor"] = 1.0
     adjusted["return_close"] = adjusted["close"].astype(float)
     adjusted["price_adjustment_factor"] = 1.0
     adjusted["volume_adjustment_factor"] = 1.0
@@ -96,6 +81,7 @@ def apply_split_adjustments(
         price_factors = 1.0 / volume_factors
 
         adjusted_symbol = symbol_frame.copy()
+        adjusted_symbol["effective_split_factor"] = realized
         adjusted_symbol["return_close"] = adjusted_symbol["raw_close"] * realized
         adjusted_symbol["price_adjustment_factor"] = price_factors
         adjusted_symbol["volume_adjustment_factor"] = volume_factors

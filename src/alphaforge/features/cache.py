@@ -11,10 +11,12 @@ import pandas as pd
 
 from alphaforge.common.errors import AlphaForgeError
 from alphaforge.common.validation import (
+    normalize_decision_column,
     normalize_non_empty_string as _common_non_empty_string,
     normalize_unique_non_empty_string_sequence as _common_string_sequence,
     require_columns as _common_require_columns,
 )
+from alphaforge.data.market_data import check_split_inputs
 
 
 FEATURE_CACHE_SCHEMA_VERSION = 1
@@ -40,6 +42,7 @@ def write_research_feature_cache(
     """
     manifest_inputs = _normalize_cache_metadata(cache_metadata)
     cached_columns = _cached_columns_from_metadata(manifest_inputs)
+    check_split_inputs(frame, *cached_columns, error_factory=FeatureCacheError)
     output_columns = [*FEATURE_CACHE_KEY_COLUMNS, *cached_columns]
     _require_columns(frame, output_columns, source="feature cache input frame")
 
@@ -122,12 +125,8 @@ def _normalize_cache_metadata(cache_metadata: Mapping[str, Any]) -> dict[str, An
         cache_metadata.get("label_columns"),
         field_name="label_columns",
     )
-    overlap = sorted(set(feature_columns).intersection(label_columns))
-    if overlap:
-        raise FeatureCacheError(
-            "feature cache metadata must not list label columns as reusable "
-            f"features: {', '.join(overlap)}."
-        )
+    signal_columns = _normalize_signal_columns(cache_metadata.get("signal_columns", {}))
+    _check_label_isolation((*feature_columns, *signal_columns.values()), label_columns)
     return {
         "cache_key": cache_key,
         "cache_key_algorithm": _normalize_non_empty_string(
@@ -136,9 +135,7 @@ def _normalize_cache_metadata(cache_metadata: Mapping[str, Any]) -> dict[str, An
         ),
         "feature_columns": feature_columns,
         "label_columns": label_columns,
-        "signal_columns": _normalize_signal_columns(
-            cache_metadata.get("signal_columns", {})
-        ),
+        "signal_columns": signal_columns,
     }
 
 
@@ -185,12 +182,7 @@ def _normalize_manifest(manifest: Mapping[str, Any]) -> dict[str, Any]:
         raise FeatureCacheError(
             "feature cache cached_columns must match feature plus signal columns."
         )
-    overlap = sorted(set(cached_columns).intersection(label_columns))
-    if overlap:
-        raise FeatureCacheError(
-            "feature cache manifest includes excluded label columns in cached "
-            f"columns: {', '.join(overlap)}."
-        )
+    _check_label_isolation(cached_columns, label_columns)
     row_count = manifest.get("row_count")
     if isinstance(row_count, bool) or not isinstance(row_count, int) or row_count < 0:
         raise FeatureCacheError("feature cache row_count must be a non-negative integer.")
@@ -218,6 +210,17 @@ def _normalize_manifest(manifest: Mapping[str, Any]) -> dict[str, Any]:
         "row_count": row_count,
         "data_file": data_file,
     }
+
+
+def _check_label_isolation(columns: Sequence[str], labels: Sequence[str]) -> None:
+    """Check both declared labels and generated horizons omitted from the manifest."""
+    overlap = sorted(set(columns).intersection(labels))
+    if overlap:
+        raise FeatureCacheError(f"Feature cache cannot reuse label columns: {', '.join(overlap)}.")
+    for column in columns:
+        normalize_decision_column(
+            column, parameter_name="cached_columns", error_factory=FeatureCacheError,
+        )
 
 
 def _cached_columns_from_metadata(cache_metadata: Mapping[str, Any]) -> tuple[str, ...]:

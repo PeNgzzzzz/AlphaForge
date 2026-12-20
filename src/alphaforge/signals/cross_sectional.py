@@ -16,8 +16,10 @@ from alphaforge.common.validation import (
     normalize_finite_float as _common_finite_float,
     normalize_non_empty_string as _common_non_empty_string,
     normalize_unique_non_empty_string_sequence as _common_string_sequence,
+    parse_numeric_series,
 )
 from alphaforge.data import validate_ohlcv
+from alphaforge.data.market_data import MARKET_FIELDS, check_split_inputs
 
 _NORMALIZATION_CHOICES = {"none", "rank", "robust_zscore", "zscore"}
 _MAD_TO_NORMAL_STD_SCALE = 1.4826
@@ -103,6 +105,7 @@ class SignalTransformDefinition:
             score_column=score_column,
             source=f"{self.name} signal transform input",
         )
+        check_split_inputs(dataset, *normalized_group_columns, *normalized.get("exposure_columns", ()))
         output_column = _normalize_output_column_name(
             output_column,
             default=self.output_column(score_column),
@@ -601,13 +604,11 @@ def _prepare_signal_transform_input(
         raise ValueError(f"{source} is missing the score column '{score_column}'.")
 
     dataset = validate_ohlcv(frame, source=source).copy()
-    parsed_scores = pd.to_numeric(dataset[score_column], errors="coerce")
-    invalid_scores = dataset[score_column].notna() & parsed_scores.isna()
-    if invalid_scores.any():
-        raise ValueError(
-            f"{source} contains invalid numeric values in '{score_column}'."
-        )
-    dataset[score_column] = parsed_scores.astype("float64")
+    check_split_inputs(dataset, score_column)
+    dataset[score_column] = parse_numeric_series(
+        dataset[score_column], column_name=score_column, source=source,
+        allow_missing=True, require_finite=True,
+    ).astype("float64")
     return dataset
 
 
@@ -650,7 +651,10 @@ def _normalize_output_column_name(
     """Return a default output column or validate an explicit transform output."""
     if output_column is None:
         return default
-    return normalize_decision_column(output_column, parameter_name="output_column")
+    column = normalize_decision_column(output_column, parameter_name="output_column")
+    if column in MARKET_FIELDS:
+        raise ValueError(f"output_column cannot overwrite market field '{column}'.")
+    return column
 
 
 def _normalization_group_columns(group_column: str | None) -> tuple[str, ...]:
@@ -686,6 +690,8 @@ def _normalize_group_columns(group_columns: Sequence[str]) -> tuple[str, ...]:
     )
     if not normalized:
         raise ValueError("group_columns must be a non-empty sequence of strings.")
+    if "date" not in normalized:
+        raise ValueError("group_columns must include date for cross-sectional transforms.")
     return tuple(
         normalize_decision_column(column, parameter_name="group_columns")
         for column in normalized

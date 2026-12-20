@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-import math
 
 import pandas as pd
 
@@ -15,8 +14,9 @@ from alphaforge.common.validation import (
     normalize_optional_finite_float as _common_optional_finite_float,
     normalize_optional_positive_float as _common_optional_positive_float,
     normalize_positive_int as _common_positive_int,
+    parse_numeric_series,
 )
-from alphaforge.data.market_data import validate_price_panel
+from alphaforge.data.market_data import MARKET_FIELDS, check_split_inputs, validate_price_panel
 
 
 class PortfolioConstructionError(AlphaForgeError):
@@ -76,6 +76,8 @@ def build_long_only_weights(
     dataset = _prepare_portfolio_input(
         frame,
         score_column=score_column,
+        group_column=group_column,
+        weight_column=weight_column,
         position_cap_column=position_cap_column,
         factor_exposure_bounds=factor_exposure_bounds,
         source="long-only portfolio input",
@@ -187,6 +189,8 @@ def build_long_short_weights(
     dataset = _prepare_portfolio_input(
         frame,
         score_column=score_column,
+        group_column=group_column,
+        weight_column=weight_column,
         position_cap_column=position_cap_column,
         factor_exposure_bounds=factor_exposure_bounds,
         source="long-short portfolio input",
@@ -276,6 +280,8 @@ def _prepare_portfolio_input(
     frame: pd.DataFrame,
     *,
     score_column: str,
+    group_column: str | None,
+    weight_column: str,
     position_cap_column: str | None,
     factor_exposure_bounds: tuple[FactorExposureBound, ...],
     source: str,
@@ -288,27 +294,25 @@ def _prepare_portfolio_input(
         )
 
     dataset = validate_price_panel(frame, source=source, close_only=close_only)
-    parsed_scores = pd.to_numeric(dataset[score_column], errors="coerce")
-    invalid_scores = dataset[score_column].notna() & parsed_scores.isna()
-    if invalid_scores.any():
-        raise PortfolioConstructionError(
-            f"{source} contains invalid numeric values in '{score_column}'."
-        )
-    dataset[score_column] = parsed_scores
+    inputs = (score_column, group_column, position_cap_column, *(bound[0] for bound in factor_exposure_bounds))
+    if weight_column in MARKET_FIELDS or weight_column in inputs:
+        raise PortfolioConstructionError(f"weight_column cannot overwrite input '{weight_column}'.")
+    check_split_inputs(dataset, *inputs, error_factory=PortfolioConstructionError)
 
+    def numeric(column: str) -> pd.Series:
+        return parse_numeric_series(
+            dataset[column], column_name=column, source=source, allow_missing=True,
+            require_finite=True, error_factory=PortfolioConstructionError,
+        )
+
+    dataset[score_column] = numeric(score_column)
     if position_cap_column is not None:
         if position_cap_column not in dataset.columns:
             raise PortfolioConstructionError(
                 f"{source} is missing the position cap column "
                 f"'{position_cap_column}'."
             )
-        parsed_caps = pd.to_numeric(dataset[position_cap_column], errors="coerce")
-        invalid_caps = dataset[position_cap_column].notna() & parsed_caps.isna()
-        if invalid_caps.any():
-            raise PortfolioConstructionError(
-                f"{source} contains invalid numeric values in "
-                f"'{position_cap_column}'."
-            )
+        parsed_caps = numeric(position_cap_column)
         if parsed_caps.lt(0.0).any():
             raise PortfolioConstructionError(
                 f"{source} contains negative values in '{position_cap_column}'."
@@ -320,20 +324,7 @@ def _prepare_portfolio_input(
                 f"{source} is missing the factor exposure column "
                 f"'{exposure_column}'."
             )
-        parsed_exposures = pd.to_numeric(dataset[exposure_column], errors="coerce")
-        invalid_exposures = dataset[exposure_column].notna() & parsed_exposures.isna()
-        if invalid_exposures.any():
-            raise PortfolioConstructionError(
-                f"{source} contains invalid numeric values in "
-                f"'{exposure_column}'."
-            )
-        finite_exposures = parsed_exposures.dropna().map(math.isfinite)
-        if not finite_exposures.all():
-            raise PortfolioConstructionError(
-                f"{source} contains non-finite numeric values in "
-                f"'{exposure_column}'."
-            )
-        dataset[exposure_column] = parsed_exposures
+        dataset[exposure_column] = numeric(exposure_column)
     return dataset
 
 

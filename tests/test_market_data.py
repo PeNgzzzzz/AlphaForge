@@ -97,6 +97,39 @@ def test_csv_numeric_inputs_preserve_the_last_bit(
     assert loader(path).loc[0, column] == value
 
 
+@pytest.mark.parametrize("loader, row", [
+    (load_ohlcv, {"date": "2024-01-02", "open": 9, "high": 11, "low": 8, "close": 10, "volume": 10}),
+    (load_symbol_metadata, {"listing_date": "2023-12-01"}),
+    (load_corporate_actions, {"ex_date": "2024-01-02", "action_type": "split", "split_ratio": 2}),
+    (load_memberships, {"effective_date": "2024-01-02", "index_name": "TEST", "is_member": True}),
+    (load_trading_status, {"effective_date": "2024-01-02", "is_tradable": True}),
+    (load_borrow_availability, {"effective_date": "2024-01-02", "is_borrowable": True}),
+    (load_shares_outstanding, {"effective_date": "2024-01-02", "shares_outstanding": 1000}),
+    (load_classifications, {"effective_date": "2024-01-02", "sector": "Energy", "industry": "Oil"}),
+    (load_fundamentals, {"period_end_date": "2023-12-31", "release_date": "2024-01-02",
+                         "metric_name": "margin", "metric_value": 0.1}),
+])
+def test_csv_identifiers_are_text_across_quotes_and_dated_inputs(tmp_path, loader, row):
+    path = tmp_path / "symbols.csv"
+    for symbols in (["1", "000001"], ["NA", "A"]):
+        pd.DataFrame({"symbol": symbols, **row}).to_csv(path, index=False)
+        assert sorted(loader(path).symbol) == sorted(symbols)
+    pd.DataFrame([{"symbol": "", **row}]).to_csv(path, index=False)
+    with pytest.raises(DataValidationError, match="symbol"):
+        loader(path)
+
+
+@pytest.mark.parametrize("header, values", [
+    ("symbol,date,open,high,low,close,volume,close", "A,2024-01-02,9,11,8,10,100,8"),
+    ("symbol,date,open,high,low,close,volume", "B,A,2024-01-02,9,11,8,10,100"),
+])
+def test_csv_cannot_drop_a_second_close_or_infer_an_index(tmp_path, header, values):
+    path = tmp_path / "quotes.csv"
+    path.write_text(f"{header}\n{values}\n")
+    with pytest.raises(DataValidationError):
+        load_ohlcv(path)
+
+
 def test_validate_ohlcv_sorts_and_normalizes_values() -> None:
     """Validated data should be sorted by symbol/date with parsed dtypes."""
     frame = pd.DataFrame(
@@ -123,6 +156,14 @@ def test_validate_ohlcv_sorts_and_normalizes_values() -> None:
     ]
     assert pd.api.types.is_datetime64_ns_dtype(validated["date"])
     assert validated.loc[0, "open"] == pytest.approx(182.0)
+
+
+@pytest.mark.parametrize("column", ["close", "high", "volume"])
+def test_validate_ohlcv_rejects_infinite_marks_and_volume(column: str) -> None:
+    frame = pd.DataFrame([["2024-01-02", "A", 1., 2., 1., 2., 1.]], columns=CANONICAL_OHLCV_COLUMNS)
+    frame.loc[0, column] = float("inf")
+    with pytest.raises(DataValidationError, match=column):
+        validate_ohlcv(frame)
 
 
 def test_validate_ohlcv_rejects_missing_required_columns() -> None:

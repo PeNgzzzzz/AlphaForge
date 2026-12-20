@@ -19,6 +19,17 @@ from alphaforge.signals import (
 )
 
 
+def test_signal_outputs_cannot_overwrite_market_data() -> None:
+    frame = pd.DataFrame({
+        "symbol": ["A", "B"], "date": "2026-01-05",
+        "open": 10., "high": 11., "low": 9., "close": [10., 11.], "volume": 100,
+    })
+    with pytest.raises(ValueError, match="signal_column.*close"):
+        add_momentum_signal(frame, signal_column="close")
+    with pytest.raises(ValueError, match="output_column.*close"):
+        rank_normalize_signal_by_date(frame, score_column="close", output_column="close")
+
+
 def test_add_momentum_signal_computes_trailing_close_return() -> None:
     """Momentum should equal the trailing close return over the chosen lookback."""
     frame = pd.DataFrame(

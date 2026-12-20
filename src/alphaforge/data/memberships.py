@@ -13,6 +13,7 @@ from alphaforge.data._validation import (
     parse_daily_dates,
     parse_non_empty_strings,
     parse_symbols,
+    read_symbol_csv,
 )
 
 CANONICAL_MEMBERSHIP_COLUMNS = (
@@ -35,7 +36,7 @@ def load_memberships(
     suffix = file_path.suffix.lower()
 
     if suffix == ".csv":
-        frame = pd.read_csv(file_path)
+        frame = read_symbol_csv(file_path)
     elif suffix == ".parquet":
         frame = pd.read_parquet(file_path)
     else:

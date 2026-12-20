@@ -10,7 +10,7 @@ from alphaforge.common.validation import (
 )
 from alphaforge.data import validate_ohlcv
 from alphaforge.data.adjusted_prices import return_close_column
-from alphaforge.data.market_data import validate_price_panel
+from alphaforge.data.market_data import MARKET_FIELDS, validate_price_panel
 
 
 def add_momentum_signal(
@@ -112,4 +112,7 @@ def _normalize_signal_column_name(value: str | None, *, default: str) -> str:
     """Return the default signal column or validate an explicit output name."""
     if value is None:
         return default
-    return normalize_decision_column(value, parameter_name="signal_column")
+    column = normalize_decision_column(value, parameter_name="signal_column")
+    if column in MARKET_FIELDS:
+        raise ValueError(f"signal_column cannot overwrite market field '{column}'.")
+    return column

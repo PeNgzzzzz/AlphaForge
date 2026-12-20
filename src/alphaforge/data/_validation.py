@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import csv
 from pathlib import Path
 from typing import Union
 
 import numpy as np
 import pandas as pd
 
+from alphaforge.common.csv_io import read_csv_round_trip
 from alphaforge.common.errors import AlphaForgeError
 
 PathLike = Union[str, Path]
@@ -15,6 +17,21 @@ PathLike = Union[str, Path]
 
 class DataValidationError(AlphaForgeError):
     """Raised when input data fails schema or timing validation."""
+
+
+def read_symbol_csv(path: Path) -> pd.DataFrame:
+    """Keep symbol identifiers literal without changing numeric or missing-value parsing."""
+    try:
+        with path.open(encoding="utf-8-sig", newline="") as handle:
+            header = next(csv.reader(handle, strict=True), [])
+        frame = read_csv_round_trip(path, converters={"symbol": str})
+    except (csv.Error, ValueError) as error:
+        raise DataValidationError(f"Invalid CSV in {path}.") from error
+    # Pandas can rename a duplicate field or infer an index from an extra
+    # value. Neither transformation is safe for quotes and dated events.
+    if frame.columns.tolist() != header or not isinstance(frame.index, pd.RangeIndex):
+        raise DataValidationError(f"{path} has ambiguous columns or an unexpected index.")
+    return frame
 
 
 def parse_non_empty_strings(

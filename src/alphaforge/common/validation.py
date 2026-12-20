@@ -160,9 +160,10 @@ def normalize_decision_column(
     *,
     parameter_name: str,
     declared_label: str | None = None,
+    split_adjusted: bool = False,
     error_factory: ExceptionFactory = ValueError,
 ) -> str:
-    """Keep diagnostic labels out of same-row decision inputs and outputs."""
+    """Exclude future labels and backward adjustments from decision inputs."""
     column = normalize_non_empty_string(
         value, parameter_name=parameter_name, error_factory=error_factory,
     )
@@ -171,6 +172,13 @@ def normalize_decision_column(
     if column == declared_label or re.fullmatch(r"forward_return_[0-9]+d", column):
         raise error_factory(
             f"{parameter_name} cannot use future label '{column}' as a decision column."
+        )
+    if split_adjusted and column in {
+        "open", "high", "low", "close", "volume", "price_adjustment_factor", "volume_adjustment_factor",
+    }:
+        raise error_factory(
+            f"{parameter_name} cannot use backward-adjusted '{column}' for decisions. "
+            "Use as-traded fields or return_close."
         )
     return column
 
