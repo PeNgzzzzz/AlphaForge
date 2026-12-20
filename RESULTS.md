@@ -15,7 +15,7 @@ The strongest signals in the current outputs are:
 - [historical replay](#replaying-a-saved-experiment) with a controlled price revision
 - [portable archive verification](#verifying-a-portable-archive) with input hashes and a dependency lock
 - [a complete experiment round trip](#round-trip-a-complete-experiment) including archived source and an installed-code comparison
-- [GitHub Actions verification](#github-actions-verification) of the pandas matrix and Ubuntu-to-macOS migration
+- [GitHub Actions verification](#github-actions-verification) of the former pandas matrix and Ubuntu-to-macOS migration
 - [local replay controls](#cross-environment-replay-checks) with separate Python, NumPy, indirect dependency and source changes
 
 ## Data And Universe Filtering
@@ -565,6 +565,10 @@ interpreter and installed binaries.
 
 ### GitHub Actions verification
 
+The results below come from the former 15-job workflow. The [current PR
+check](README.md#testing) runs the suite once on Python 3.14, including
+the two synthetic replay experiments.
+
 [CI #252](https://github.com/PeNgzzzzz/AlphaForge/actions/runs/49469206401)
 ran on 2026-12-15 for [PR #124](https://github.com/PeNgzzzzz/AlphaForge/pull/124)
 with branch head [`bda70c8`](https://github.com/PeNgzzzzz/AlphaForge/commit/bda70c85adc307c1232d360babf9280ecce76cc4).
@@ -587,8 +591,8 @@ links open the individual logs with the installed package versions.
 | [3.13.18](https://github.com/PeNgzzzzz/AlphaForge/actions/runs/49469206401/job/152285041046) | `pandas==3.1.2` | 3.1.2 | 2.5.5 |
 
 The floating and pinned 3.1.2 jobs resolved to the same pandas version
-on Python 3.13. Only the pinned job guarantees coverage of 3.1.2 when
-newer releases become available.
+on Python 3.13. The pinned job kept 3.1.2 in that matrix independently of
+newer releases.
 
 #### Replay across runners
 
@@ -625,7 +629,7 @@ unexpected or traversal entries are rejected before extraction.
 
 ### Cross-environment replay checks
 
-The [CI replay workflow](README.md#cross-environment-replay-in-ci) transfers
+The former CI workflow transferred
 a momentum sweep and a Stage 4 walk-forward run. CPython 3.14.4 on Darwin
 arm64 produced the local bundles. Both runs captured all 13 reference pins.
 Using NumPy 2.4.3 on the producer caused the export check to stop before
@@ -650,7 +654,7 @@ the four environments. Four returned `verified` and 14 identified the
 intended differences. All 18 returned `results_status=matched`. The three
 sweep candidates and eight walk-forward tables gave 81 table checks across
 these repeated runs. Each replay CSV matched its original bytes locally.
-The CI criterion uses the verifier's keyed comparisons and numerical
+The workflow used the verifier's keyed comparisons and numerical
 tolerances. All walk-forward replays matched the synthetic +1.5288% net
 return, 24 positions and five trades.
 
@@ -691,10 +695,9 @@ PY
 
 #### Local test matrix
 
-The [CI matrix](README.md#pandas-compatibility-in-ci) has five Python
-jobs with floating dependencies. Its three [additional combinations](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/run-job-variations#expanding-or-adding-matrix-configurations)
-use Python 3.13 and an exact pandas version. They keep coverage of the
-old CSV parser even when a new pandas release becomes the default.
+The former workflow tested five Python versions with floating dependencies
+and three additional pandas versions on Python 3.13. The pinned versions
+kept the older CSV parser under test as new pandas releases appeared.
 
 This earlier local run preceded the five outer ZIP tests. Each row
 used a fresh virtual environment on macOS arm64, installed
