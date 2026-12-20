@@ -255,7 +255,7 @@ def build_walk_forward_report(
         if positions is None or trades is None:
             raise WorkflowError("Symbol attribution requires both positions and trades.")
         attribution = compute_oos_attribution(daily, positions, trades)
-        cross_fold_trades = _cross_fold_trades(daily, folds, positions, trades)
+        cross_fold_trades = _cross_fold_trades(daily, folds, positions, trades, configuration["backtest"])
     if cost_shocks is None:
         cost_shocks = saved_cost_shocks(metadata, daily)
     sensitivity = None
@@ -288,6 +288,7 @@ def build_walk_forward_report(
 
 def _cross_fold_trades(
     daily: pd.DataFrame, folds: pd.DataFrame, positions: pd.DataFrame, trades: pd.DataFrame,
+    backtest: dict[str, Any],
 ) -> pd.DataFrame | None:
     """Keep all trades for a symbol and decision if any reach a later test fold."""
     origin = ["decision_date", "decision_fold_index"]
@@ -295,10 +296,6 @@ def _cross_fold_trades(
         # Older ledgers can support attribution without recording trade origins.
         return None
     require_columns(trades.columns, origin, source="oos_trades.csv", error_factory=WorkflowError)
-    require_columns(
-        positions.columns, ["is_rebalance_date", "delayed_target_date"],
-        source="oos_positions.csv", error_factory=WorkflowError,
-    )
     rows = trades[["symbol", "date", "fold_index", "trade_weight", "trading_cost", *origin]].copy()
     for key in ("date", "decision_date"):
         rows[key] = pd.to_datetime(rows[key], format="%Y-%m-%d", errors="coerce")
@@ -313,26 +310,63 @@ def _cross_fold_trades(
     expected = rows["decision_date"].map(daily["fold_index"].set_axis(closes))
     if not rows["decision_fold_index"].eq(expected).fillna(False).all():
         raise WorkflowError("oos_trades.csv decision_fold_index disagrees with the decision calendar.")
+    if "decision_parameter_value" in trades:
+        winners = daily["selected_parameter_value"].set_axis(closes)
+        values = pd.to_numeric(trades["decision_parameter_value"], errors="coerce")
+        if not values.eq(rows["decision_date"].map(winners)).fillna(False).all():
+            raise WorkflowError("oos_trades.csv decision_parameter_value disagrees with the trained winner.")
 
-    # A pending plan keeps the last scheduled target even when the current
-    # delayed target changes. Check the source by date and symbol, never row order.
-    schedule = positions[["date", "symbol", "is_rebalance_date", "delayed_target_date"]].copy()
-    schedule["date"] = pd.to_datetime(schedule["date"], format="%Y-%m-%d")
-    schedule = schedule.sort_values("date").set_index(["date", "symbol"])
-    scheduled = schedule["is_rebalance_date"]
-    if not pd.api.types.is_bool_dtype(scheduled) or scheduled.isna().any():
-        raise WorkflowError("oos_positions.csv requires boolean is_rebalance_date values.")
-    targets = pd.to_datetime(schedule["delayed_target_date"], format="%Y-%m-%d", errors="coerce")
-    sources = targets.where(scheduled).groupby(level="symbol", sort=False).ffill()
-    actual = rows.set_index(["date", "symbol"])["decision_date"]
-    if not actual.eq(sources.reindex(actual.index)).all():
-        raise WorkflowError("oos_trades.csv decision_date disagrees with the scheduled target.")
-
+    timing = backtest.get("fill_timing", "close")
+    if timing not in ("close", "next_close"):
+        raise WorkflowError("Unknown fill_timing in walk-forward metadata.")
+    delay = normalize_positive_int(backtest.get("signal_delay", 1), parameter_name="signal_delay")
+    expected_dates = closes.shift(delay - 1 + int(timing == "next_close")).set_axis(daily["date"])
+    _check_scheduled_targets(
+        positions, expected_dates, rows.set_index(["date", "symbol"])["decision_date"],
+        trades.get("decision_target_weight"),
+    )
     crossed = rows["fold_index"].ne(rows["decision_fold_index"])
     if not crossed.any():
         return None
     keep = crossed.groupby([rows["symbol"], rows["decision_date"]]).transform("any")
     return rows.loc[keep].sort_values(["decision_date", "symbol", "date"])
+
+
+def _check_scheduled_targets(
+    positions: pd.DataFrame, expected_dates: pd.Series, actual: pd.Series, saved_weights: pd.Series | None,
+) -> None:
+    """A pending plan keeps the last scheduled target even when today's target changes."""
+    keys = ["date", "symbol", "is_rebalance_date", "delayed_target_date"]
+    if saved_weights is not None:
+        keys.append("delayed_target_weight")
+    require_columns(positions.columns, keys, source="oos_positions.csv", error_factory=WorkflowError)
+    schedule = positions[keys].copy()
+    schedule["date"] = pd.to_datetime(schedule["date"], format="%Y-%m-%d")
+    schedule = schedule.sort_values("date").set_index(["date", "symbol"])
+    scheduled = schedule["is_rebalance_date"]
+    if not pd.api.types.is_bool_dtype(scheduled) or scheduled.isna().any():
+        raise WorkflowError("oos_positions.csv requires boolean is_rebalance_date values.")
+    # Identically edited ledgers must still agree with the configured delay.
+    raw = schedule["delayed_target_date"]
+    targets = pd.to_datetime(raw, format="%Y-%m-%d", errors="coerce")
+    present = raw.notna() & raw.ne("")
+    expected = schedule.index.get_level_values("date").map(expected_dates)
+    if (present & ~targets.eq(expected)).any():
+        raise WorkflowError("oos_positions.csv delayed_target_date disagrees with the execution delay.")
+    sources = targets.where(scheduled).groupby(level="symbol", sort=False).ffill()
+    if not actual.eq(sources.reindex(actual.index)).all():
+        raise WorkflowError("oos_trades.csv decision_date disagrees with the scheduled target.")
+    if saved_weights is not None:
+        weights = parse_numeric_series(
+            schedule["delayed_target_weight"], column_name="delayed_target_weight",
+            source="oos_positions.csv", error_factory=WorkflowError, require_finite=True,
+        )
+        if (weights.ne(0) & targets.isna()).any():
+            raise WorkflowError("A nonzero delayed target is missing its delayed_target_date.")
+        planned = weights.where(scheduled).groupby(level="symbol", sort=False).ffill()
+        saved = pd.to_numeric(saved_weights, errors="coerce")
+        if not np.allclose(saved, planned.reindex(actual.index), rtol=1e-9, atol=1e-12):
+            raise WorkflowError("oos_trades.csv decision_target_weight disagrees with the scheduled target.")
 
 
 def saved_cost_shocks(metadata: dict[str, Any], daily: pd.DataFrame) -> CostShocks | None:
@@ -369,6 +403,8 @@ def _validate_daily_path(daily: pd.DataFrame, initial_nav: float) -> pd.DataFram
         )
     if (daily[["turnover", "trading_cost", "borrow_cost"]] < 0).any().any():
         raise WorkflowError("oos_daily.csv contains negative turnover or costs.")
+    if daily["net_return"].le(-1).any():
+        raise WorkflowError("oos_daily.csv requires positive daily net growth.")
     if not np.allclose(
         daily["transaction_cost"], daily["trading_cost"] + daily["borrow_cost"],
         rtol=1e-9, atol=1e-12,

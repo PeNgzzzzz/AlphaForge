@@ -11,6 +11,7 @@ from xml.etree import ElementTree
 
 import pytest
 
+from alphaforge.analytics import AnalyticsError
 from alphaforge.cli.errors import WorkflowError
 from alphaforge.cli.main import main
 from alphaforge.cli.walk_forward import (
@@ -147,6 +148,8 @@ def test_legacy_trades_without_origins_keep_attribution(demo: Path, tmp_path: Pa
     ("decision_date", "2026-02-26"),  # Same fold, but not the scheduled decision.
     ("decision_date", "2026-03-04"),
     ("decision_fold_index", 4),
+    ("decision_parameter_value", 5),
+    ("decision_target_weight", 0.01),
 ])
 def test_saved_trace_rejects_wrong_trade_origin(
     demo: Path, tmp_path: Path, column: str, value: str | int,
@@ -157,4 +160,65 @@ def test_saved_trace_rejects_wrong_trade_origin(
     trades.loc[(trades.symbol == "AAPL") & (trades.date == "2026-03-04"), column] = value
     trades.to_csv(path, index=False)
     with pytest.raises(WorkflowError, match=column):
+        load_walk_forward_report(saved)
+
+
+def test_consistent_but_early_dates_in_both_ledgers_fail_the_execution_delay(
+    demo: Path, tmp_path: Path,
+) -> None:
+    saved = copytree(demo, tmp_path / "saved")
+    for file, field in (("oos_trades", "decision_date"), ("oos_positions", "delayed_target_date")):
+        path = saved / f"{file}.csv"
+        frame = read_csv_round_trip(path)
+        frame.loc[(frame.symbol == "AAPL") & (frame[field] == "2026-02-27"), field] = "2026-02-26"
+        frame.to_csv(path, index=False)
+    with pytest.raises(WorkflowError, match="delayed_target_date"):
+        load_walk_forward_report(saved)
+
+
+def test_a_blank_target_date_cannot_inherit_an_older_decision(demo: Path, tmp_path: Path) -> None:
+    saved = copytree(demo, tmp_path / "saved")
+    path = saved / "oos_positions.csv"
+    positions = read_csv_round_trip(path)
+    row = (positions.symbol == "AAPL") & (positions.date == "2026-03-03")
+    assert positions.loc[row, "delayed_target_weight"].item() != 0
+    positions.loc[row, "delayed_target_date"] = ""
+    positions.to_csv(path, index=False)
+    with pytest.raises(WorkflowError, match="delayed_target_date"):
+        load_walk_forward_report(saved)
+
+
+@pytest.mark.parametrize("missing", [False, True])
+def test_a_new_fold_must_open_with_the_previous_close_inventory(
+    demo: Path, tmp_path: Path, missing: bool,
+) -> None:
+    saved = copytree(demo, tmp_path / "saved")
+    for name in ("oos_positions", "oos_trades"):
+        path = saved / f"{name}.csv"
+        table = read_csv_round_trip(path)
+        row = (table.symbol == "AAPL") & (table.date == "2026-03-04")
+        if missing:
+            table.loc[row, "symbol"] = "OTHER"
+        else:
+            # Both ledgers agree, including the total ending position.
+            table.loc[row, "starting_weight"] += .01
+            table.loc[row, "trade_weight"] -= .01
+        table.to_csv(path, index=False)
+    with pytest.raises(AnalyticsError, match="missing from the next test date" if missing else "starting_weight"):
+        load_walk_forward_report(saved)
+
+
+@pytest.mark.parametrize(("file", "column"), [
+    ("oos_positions", "starting_weight"), ("oos_positions", "post_return_weight"),
+    ("oos_trades", "starting_weight"), ("oos_trades", "ending_weight"),
+])
+def test_saved_inventory_cannot_change_while_daily_totals_stay_the_same(
+    demo: Path, tmp_path: Path, file: str, column: str,
+) -> None:
+    saved = copytree(demo, tmp_path / "saved")
+    path = saved / f"{file}.csv"
+    frame = read_csv_round_trip(path)
+    frame.loc[(frame.symbol == "AAPL") & (frame.date == "2026-03-04"), column] += 0.02
+    frame.to_csv(path, index=False)
+    with pytest.raises(AnalyticsError, match=column):
         load_walk_forward_report(saved)
