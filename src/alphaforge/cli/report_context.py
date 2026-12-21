@@ -26,15 +26,15 @@ from alphaforge.analytics import (
     summarize_signal_coverage,
     summarize_signal_coverage_by_group,
 )
-from alphaforge.common.errors import WorkflowError
-from alphaforge.cli.pipeline import (
+from alphaforge.common import AlphaForgeConfig
+from alphaforge.research.pipeline import (
     add_signal_from_config,
     build_weights_from_config,
     load_experiment_inputs,
     maybe_attach_benchmark_to_backtest,
     run_backtest_with_config,
 )
-from alphaforge.common import AlphaForgeConfig
+from alphaforge.research.validation import validate_diagnostics_column
 from alphaforge.risk import (
     compute_rolling_benchmark_risk,
     summarize_group_exposure,
@@ -217,19 +217,6 @@ def build_report_context(config: AlphaForgeConfig) -> dict[str, Any]:
         "grouped_coverage_by_date": grouped_coverage_by_date,
         "grouped_coverage_summary": grouped_coverage_summary,
     }
-
-
-def validate_diagnostics_column(
-    dataset: pd.DataFrame,
-    config: AlphaForgeConfig,
-) -> None:
-    """Ensure the configured diagnostics label exists in the built dataset."""
-    forward_return_column = config.diagnostics.forward_return_column
-    if forward_return_column not in dataset.columns:
-        raise WorkflowError(
-            "The configured diagnostics.forward_return_column is not present in the built dataset: "
-            f"{forward_return_column}."
-        )
 
 
 def diagnostics_forward_return_columns(config: AlphaForgeConfig) -> tuple[str, ...]:

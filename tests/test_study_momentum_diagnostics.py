@@ -197,9 +197,9 @@ def test_rolling_decay_uses_original_scores_and_lookback_across_folds(
 def test_study_rejects_drift_before_measuring_outcomes(
     inputs: ExperimentInputs, result: MomentumDiagnostics, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from alphaforge.cli import momentum_diagnostics as workflow
+    from alphaforge.research import momentum_diagnostics as workflow
 
-    monkeypatch.setattr(workflow, "_responses", lambda *_: pytest.fail("Evaluated outcomes too early"))
+    monkeypatch.setattr(workflow, "compute_responses", lambda *_: pytest.fail("Evaluated outcomes too early"))
     for field, message in [("decisions_sha256", "winners"), ("weekly_ranks_sha256", "Weekly ranks")]:
         with pytest.raises(WorkflowError, match=message):
             run_momentum_diagnostics(inputs, STUDY, PROTOCOL, reference={**result.checks, field: "wrong"})

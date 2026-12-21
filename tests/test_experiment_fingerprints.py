@@ -12,7 +12,7 @@ import subprocess
 import pandas as pd
 import pytest
 
-from alphaforge.cli import pipeline
+from alphaforge.research import pipeline
 from alphaforge.experiments import fingerprints
 from alphaforge.cli.artifacts import (
     load_experiment_registry,

@@ -13,17 +13,16 @@ import pandas as pd
 
 from alphaforge.analytics import cap_attribution, cap_controls, universe_controls
 from alphaforge.analytics import cap_replication as analysis
-from alphaforge.backtest import engine, settlements
-from alphaforge.cli import cap_replication as annual
-from alphaforge.cli import cap_training, momentum_cap
-from alphaforge.experiments.artifacts import parse_artifact_json, write_artifact_bundle
-from alphaforge.common.errors import WorkflowError
+from alphaforge.backtest import constraints, costs, engine, positions, schedule, settlements, validation
 from alphaforge.common.config import parse_pipeline_config
 from alphaforge.common.csv_io import read_csv_round_trip
-from alphaforge.common.errors import AlphaForgeError
+from alphaforge.common.errors import AlphaForgeError, WorkflowError
 from alphaforge.data import cap_replication as archives
 from alphaforge.data import exit_claims, market_data
+from alphaforge.experiments.artifacts import parse_artifact_json, write_artifact_bundle
 from alphaforge.portfolio import weights
+from alphaforge.research import cap_replication as annual
+from alphaforge.research import cap_training, momentum_cap, out_of_sample, training
 from alphaforge.signals import price_signals
 
 if __package__:
@@ -35,6 +34,12 @@ else:
 
 CONFIG, RAW, CACHE = prepare.CONFIG, prepare.RAW, prepare.CACHE
 REFERENCE = CONFIG / "cap_replication_reference.json"
+
+# All child studies that replay the daily engine record the same source components.
+TRAINING_MODULES = (
+    constraints, costs, engine, positions, schedule, settlements, validation,
+    annual.pipeline, annual.walk_forward, training, out_of_sample, annual.settled_training, cap_training,
+)
 
 
 def _toml(name: str) -> dict:
@@ -421,8 +426,8 @@ def main() -> None:
         raise WorkflowError(f"Changed replication tables: {', '.join(changed)}.")
     report = reporting.report(tables, plan.lock["study_id"])
     modules = (
-        prepare, archives, market_data, exit_claims, engine, settlements, annual, annual.pipeline,
-        annual.walk_forward, annual.settled_training, annual.momentum_universe, weights, price_signals,
+        prepare, archives, market_data, exit_claims, annual, *TRAINING_MODULES,
+        annual.momentum_universe, weights, price_signals,
         momentum_cap, universe_controls, cap_controls, cap_attribution, analysis, analysis.resampling, reporting,
     )
     write_artifact_bundle(

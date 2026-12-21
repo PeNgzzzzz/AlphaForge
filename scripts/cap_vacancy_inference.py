@@ -8,8 +8,8 @@ import numpy as np
 import pandas as pd
 
 from alphaforge.analytics import cap_replication, resampling
-from alphaforge.cli import momentum_cap
 from alphaforge.common.errors import WorkflowError
+from alphaforge.research import momentum_cap
 
 
 def daily_ledger(

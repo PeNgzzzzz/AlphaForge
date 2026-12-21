@@ -9,7 +9,7 @@ import pandas as pd
 import pytest
 
 from alphaforge.backtest import BacktestError
-from alphaforge.cli import walk_forward as wf
+from alphaforge.research import training, walk_forward as wf
 from alphaforge.cli.errors import WorkflowError
 from alphaforge.cli.pipeline import load_experiment_inputs
 from alphaforge.common import AlphaForgeConfig, load_pipeline_config
@@ -18,14 +18,14 @@ from alphaforge.common import AlphaForgeConfig, load_pipeline_config
 def _record_training_dates(monkeypatch: pytest.MonkeyPatch) -> list[list[pd.Timestamp]]:
     """The summary API runs a single panel for OOS and no fixed-candidate replays."""
     calls = []
-    replay = wf.run_backtest_with_config
+    replay = training.run_backtest_with_config
 
     def record(frame, *, config, return_panel=False):
         if not return_panel:
             calls.append(sorted(frame["date"].unique().tolist()))
         return replay(frame, config=config, return_panel=return_panel)
 
-    monkeypatch.setattr(wf, "run_backtest_with_config", record)
+    monkeypatch.setattr(training, "run_backtest_with_config", record)
     return calls
 
 
@@ -168,7 +168,7 @@ def test_shared_training_matches_independent_replays_exactly(
     )
     actual = wf.run_walk_forward_with_details(config, **options)
     # Exercise the original standalone evaluator once per fold and parameter.
-    monkeypatch.setattr(wf, "_shared_training_paths", lambda *_: {})
+    monkeypatch.setattr(training, "_shared_training_paths", lambda *_: {})
     reference = wf.run_walk_forward_with_details(config, **options)
     pd.testing.assert_frame_equal(inputs.dataset, original_dataset, check_exact=True)
     pd.testing.assert_series_equal(actual.overall_summary, reference.overall_summary, check_exact=True)

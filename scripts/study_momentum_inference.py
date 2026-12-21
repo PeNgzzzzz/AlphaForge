@@ -8,11 +8,10 @@ from pathlib import Path
 import numpy as np
 
 from alphaforge.analytics import resampling
-from alphaforge.cli import momentum_hypotheses, momentum_inference
+from alphaforge.common.errors import AlphaForgeError, WorkflowError
 from alphaforge.experiments.artifacts import parse_artifact_json, write_artifact_bundle
-from alphaforge.common.errors import WorkflowError
-from alphaforge.cli.research_metadata import build_artifact_research_context
-from alphaforge.common.errors import AlphaForgeError
+from alphaforge.research import momentum_hypotheses, momentum_inference
+from alphaforge.research.metadata import build_artifact_research_context
 
 if __package__:
     from . import study_momentum_diagnostics as diagnostics

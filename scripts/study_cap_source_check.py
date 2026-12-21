@@ -10,11 +10,10 @@ import numpy as np
 import pandas as pd
 
 from alphaforge.analytics import cap_source_check as checks
-from alphaforge.experiments.artifacts import parse_artifact_json, write_artifact_bundle
-from alphaforge.common.errors import WorkflowError
 from alphaforge.common.csv_io import read_csv_round_trip
-from alphaforge.common.errors import AlphaForgeError
+from alphaforge.common.errors import AlphaForgeError, WorkflowError
 from alphaforge.data import cap_source_check as prices
+from alphaforge.experiments.artifacts import parse_artifact_json, write_artifact_bundle
 
 if __package__:
     from . import cap_source_evidence as evidence
@@ -191,9 +190,9 @@ def main() -> None:
     report = reporting.report(tables, lock["study_id"])
     modules = (
         prepare, evidence, evidence.events, reporting, prices, checks, parent, parent.annual,
-        parent.prepare, parent.archives, parent.market_data, parent.exit_claims, parent.engine,
-        parent.settlements, parent.annual.pipeline, parent.annual.walk_forward, parent.annual.settled_training,
-        parent.annual.momentum_universe, parent.weights, parent.price_signals, parent.cap_training,
+        parent.prepare, parent.archives, parent.market_data, parent.exit_claims,
+        *parent.TRAINING_MODULES,
+        parent.annual.momentum_universe, parent.weights, parent.price_signals,
         parent.momentum_cap, parent.universe_controls, parent.cap_controls, parent.cap_attribution,
         parent.analysis, parent.analysis.resampling,
     )

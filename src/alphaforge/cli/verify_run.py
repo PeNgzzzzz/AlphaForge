@@ -10,24 +10,27 @@ from typing import Any
 
 import pandas as pd
 
+from alphaforge.cli.experiment_snapshot import active_configuration, snapshot_context
+from alphaforge.cli.parameter_sweep import build_sweep_artifact_metadata
+from alphaforge.cli.source_snapshot import check_source_snapshot
+from alphaforge.cli.verification_tables import ATOL, RTOL, compare_summaries, compare_table
+from alphaforge.cli.walk_forward import build_walk_forward_artifact_metadata_from_config
+from alphaforge.cli.walk_forward_report import build_walk_forward_report, saved_cost_shocks
+from alphaforge.common import AlphaForgeConfig, ConfigError, load_pipeline_config
+from alphaforge.common.errors import WorkflowError
 from alphaforge.experiments.artifacts import (
     indexed_run_directory, load_run_index, parse_artifact_json, write_dataframe, write_json, write_text,
 )
 from alphaforge.experiments.dependency_lock import compare_dependency_lock, read_dependency_lock
-from alphaforge.common.errors import WorkflowError
 from alphaforge.experiments.fingerprints import differing_entries, fingerprint_index_fields
-from alphaforge.cli.experiment_snapshot import active_configuration, snapshot_context
-from alphaforge.cli.parameter_sweep import build_sweep_artifact_metadata, run_signal_parameter_sweep
-from alphaforge.cli.pipeline import ExperimentInputs, active_input_roles, load_experiment_inputs
-from alphaforge.cli.research_metadata import build_config_snapshot, restore_config_snapshot
-from alphaforge.cli.source_snapshot import check_source_snapshot
-from alphaforge.cli.verification_tables import ATOL, RTOL, compare_summaries, compare_table
-from alphaforge.cli.walk_forward import (
-    build_walk_forward_artifact_metadata_from_config,
+from alphaforge.research import (
+    ExperimentInputs,
+    load_experiment_inputs,
+    run_signal_parameter_sweep,
     run_walk_forward_with_details,
 )
-from alphaforge.cli.walk_forward_report import build_walk_forward_report, saved_cost_shocks
-from alphaforge.common import AlphaForgeConfig, ConfigError, load_pipeline_config
+from alphaforge.research.metadata import build_config_snapshot, restore_config_snapshot
+from alphaforge.research.pipeline import active_input_roles
 
 
 def load_saved_run(

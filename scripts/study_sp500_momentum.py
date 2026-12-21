@@ -10,18 +10,17 @@ from pathlib import Path
 import pandas as pd
 
 from alphaforge.analytics import resampling, universe_controls
-from alphaforge.cli import (
-    momentum_comparison, momentum_diagnostics, momentum_hypotheses, momentum_inference,
-    momentum_panel, momentum_universe, walk_forward,
-)
-from alphaforge.experiments.artifacts import parse_artifact_json, write_artifact_bundle
-from alphaforge.common.errors import WorkflowError
-from alphaforge.cli.pipeline import ExperimentInputs, load_experiment_inputs
-from alphaforge.cli.research_metadata import build_artifact_research_context
 from alphaforge.common.config import parse_pipeline_config
 from alphaforge.common.csv_io import read_csv_round_trip
-from alphaforge.common.errors import AlphaForgeError
+from alphaforge.common.errors import AlphaForgeError, WorkflowError
 from alphaforge.data import exit_claims, load_memberships
+from alphaforge.experiments.artifacts import parse_artifact_json, write_artifact_bundle
+from alphaforge.research import (
+    momentum_comparison, momentum_diagnostics, momentum_hypotheses, momentum_inference,
+    momentum_panel, momentum_universe, out_of_sample, training, walk_forward,
+)
+from alphaforge.research.metadata import build_artifact_research_context
+from alphaforge.research.pipeline import ExperimentInputs, load_experiment_inputs
 
 if __package__:
     from . import study_momentum_holdout as holdout
@@ -300,7 +299,7 @@ def main() -> None:
             "observed_snapshot_sha256": snapshot, "script_sha256": original._sha256(Path(__file__)),
             "module_sha256": {
                 module.__name__.removeprefix("scripts."): original._sha256(Path(module.__file__))
-                for module in (original, holdout, exit_claims, universe_controls, walk_forward,
+                for module in (original, holdout, exit_claims, universe_controls, walk_forward, training, out_of_sample,
                                momentum_universe, momentum_comparison, momentum_diagnostics, momentum_panel,
                                momentum_hypotheses, momentum_inference, resampling, holdout.momentum_holdout)
             },

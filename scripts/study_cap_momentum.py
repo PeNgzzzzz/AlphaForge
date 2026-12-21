@@ -9,21 +9,19 @@ from pathlib import Path
 import pandas as pd
 
 from alphaforge.analytics import cap_controls, resampling, universe_controls
-from alphaforge.cli import (
-    cap_training, momentum_cap, momentum_comparison, momentum_diagnostics, momentum_hypotheses,
-    momentum_inference, momentum_panel, momentum_universe, walk_forward,
-)
-from alphaforge.experiments.artifacts import parse_artifact_json, write_artifact_bundle
-from alphaforge.cli.data_loading import load_benchmark_returns_from_config, load_market_data_from_config
-from alphaforge.common.errors import WorkflowError
-from alphaforge.experiments.fingerprints import experiment_fingerprints, input_stamps
-from alphaforge.cli.pipeline import ExperimentInputs, build_dataset_from_market_data
-from alphaforge.cli.research_metadata import build_artifact_research_context
-from alphaforge.cli.walk_forward_gap import _digest
 from alphaforge.common.config import parse_pipeline_config
 from alphaforge.common.csv_io import read_csv_round_trip
-from alphaforge.common.errors import AlphaForgeError
+from alphaforge.common.errors import AlphaForgeError, WorkflowError
 from alphaforge.data import cap_prices, exit_claims, load_memberships
+from alphaforge.experiments.artifacts import parse_artifact_json, write_artifact_bundle
+from alphaforge.experiments.fingerprints import experiment_fingerprints, input_stamps, table_digest
+from alphaforge.research import (
+    cap_training, momentum_cap, momentum_comparison, momentum_diagnostics, momentum_hypotheses,
+    momentum_inference, momentum_panel, momentum_universe, out_of_sample, training, walk_forward,
+)
+from alphaforge.research.data_loading import load_benchmark_returns_from_config, load_market_data_from_config
+from alphaforge.research.metadata import build_artifact_research_context
+from alphaforge.research.pipeline import ExperimentInputs, build_dataset_from_market_data
 
 if __package__:
     from . import prepare_cap_inputs as prepare
@@ -205,7 +203,7 @@ def _analysis(plan: CapPlan, sources: dict, classification: pd.DataFrame, refere
 
 
 def _comparison_hashes(tables: dict) -> dict[str, str]:
-    return {name: _digest(tables[name]) for name in (
+    return {name: table_digest(tables[name]) for name in (
         "panel_daily", "control_draws", "industry_counts", "contrasts", "stability",
     )}
 
@@ -359,7 +357,8 @@ def _stack(sources: dict, data: dict) -> dict[str, pd.DataFrame]:
 
 STUDY_MODULES = (
     prepare, parent, parent.original, parent.holdout, cap_prices, exit_claims, cap_controls, cap_training,
-    universe_controls, walk_forward, momentum_universe, momentum_comparison, momentum_diagnostics,
+    universe_controls, walk_forward, training, out_of_sample,
+    momentum_universe, momentum_comparison, momentum_diagnostics,
     momentum_panel, momentum_hypotheses, momentum_inference, momentum_cap, resampling,
 )
 

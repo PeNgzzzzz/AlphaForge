@@ -7,10 +7,9 @@ from pathlib import Path
 
 import pandas as pd
 
-from alphaforge.experiments.artifacts import write_artifact_bundle
-from alphaforge.common.errors import WorkflowError
 from alphaforge.common.csv_io import read_csv_cells
-from alphaforge.common.errors import AlphaForgeError
+from alphaforge.common.errors import AlphaForgeError, WorkflowError
+from alphaforge.experiments.artifacts import write_artifact_bundle
 
 if __package__:
     from . import cap_official_evidence as evidence
@@ -139,9 +138,9 @@ def main() -> None:
     modules = (
         prepare, prepare.source, replay, reporting, summary, evidence, replay.cap_source_evidence,
         replay.cap_returns, replay.cap_payments, replay.cap_source_check, parent, parent.annual,
-        parent.prepare, parent.archives, parent.market_data, parent.exit_claims, parent.engine,
-        parent.settlements, parent.annual.pipeline, parent.annual.walk_forward, parent.annual.settled_training,
-        parent.annual.momentum_universe, parent.weights, parent.price_signals, parent.cap_training,
+        parent.prepare, parent.archives, parent.market_data, parent.exit_claims,
+        *parent.TRAINING_MODULES,
+        parent.annual.momentum_universe, parent.weights, parent.price_signals,
         parent.momentum_cap, parent.universe_controls, parent.cap_controls, parent.cap_attribution,
         parent.analysis, parent.analysis.resampling,
     )

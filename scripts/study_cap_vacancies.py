@@ -10,8 +10,8 @@ import numpy as np
 import pandas as pd
 
 from alphaforge.analytics import vacancy_ranks
-from alphaforge.experiments.artifacts import write_artifact_bundle
 from alphaforge.common.errors import AlphaForgeError
+from alphaforge.experiments.artifacts import write_artifact_bundle
 
 if __package__:
     from . import cap_vacancy_replay as replay
@@ -38,9 +38,9 @@ def publish(output: Path, base: inputs.Inputs, tables: dict, reference: dict, ev
         replay, inputs, replay.evidence, replay.evidence.verify, replay.evidence.verify.activity,
         replay.panels, replay.inference, replay.stress,
         reporting, summary, inputs.cap_vacancies, vacancy_ranks, inputs.returns, inputs.official, replay.prices,
-        inputs.prepare, inputs.prepare.source, parent, parent.annual, parent.prepare, parent.archives, parent.engine,
-        parent.settlements, parent.annual.settled_training, parent.annual.momentum_universe, parent.weights,
-        parent.price_signals, parent.cap_training, parent.momentum_cap, parent.universe_controls, parent.cap_controls,
+        inputs.prepare, inputs.prepare.source, parent, parent.annual, parent.prepare, parent.archives,
+        *parent.TRAINING_MODULES, parent.annual.momentum_universe, parent.weights,
+        parent.price_signals, parent.momentum_cap, parent.universe_controls, parent.cap_controls,
         parent.cap_attribution, parent.analysis, parent.analysis.resampling,
     )
     write_artifact_bundle(

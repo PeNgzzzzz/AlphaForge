@@ -13,7 +13,7 @@ import pytest
 
 from alphaforge.analytics import cap_replication as analysis
 from alphaforge.analytics import universe_controls
-from alphaforge.cli import cap_replication as annual
+from alphaforge.research import cap_replication as annual
 from alphaforge.cli.errors import WorkflowError
 from alphaforge.cli.momentum_inference import draw_starts
 from alphaforge.common.csv_io import read_csv_round_trip
