@@ -62,7 +62,7 @@ export function backtest(main, data, selection) {
         </div>
         <div id="windows" role="group" aria-label="Select a test window">
           ${windows.map(w => `<button value="${w.fold_index}"
-            aria-label="Window ${w.fold_index}, ${w.selected_parameter_value}-day lookback">W${w.fold_index}</button>`).join("")}
+            aria-label="W${w.fold_index}, ${w.selected_parameter_value}-day lookback">W${w.fold_index}</button>`).join("")}
         </div>
         <p class="caption" id="scale">Dashed lines mark new lookbacks. Select a window to check the training scores.</p>
       </section>
