@@ -64,7 +64,10 @@ export function backtest(main, data, selection) {
           ${windows.map(w => `<button value="${w.fold_index}"
             aria-label="W${w.fold_index}, ${w.selected_parameter_value}-day lookback">W${w.fold_index}</button>`).join("")}
         </div>
-        <p class="caption" id="scale">Dashed lines mark new lookbacks. Select a window to check the training scores.</p>
+        <div class="line caption">
+          <span id="scale">Dashed lines mark new lookbacks. Select a date to inspect its cash flows.</span>
+          <a id="session-link"><span></span> ${arrow}</a>
+        </div>
       </section>
       <section class="panel" id="detail" aria-live="polite"></section>
     </div>
@@ -83,7 +86,7 @@ export function backtest(main, data, selection) {
           </tbody></table>
       </section>
       <section class="panel">
-        <div class="line"><h2>AAPL across windows</h2><a href="#trades">Open ledger ${arrow}</a></div>
+        <div class="line"><h2>AAPL across windows</h2><a href="#trades">Trace trades ${arrow}</a></div>
         <p>Window 3 set the target. Window 4 paid for the last buy.</p>
         <table><thead><tr><th>Return date</th><th>Window</th><th>Buy (pp)</th><th>Cost (bp)</th></tr></thead>
           <tbody>${plan.map(t => `<tr><td><a href="#trades/${t.symbol}-${t.date}">${day(t.date)}</a></td>
