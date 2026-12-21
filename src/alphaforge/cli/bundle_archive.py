@@ -13,8 +13,8 @@ from typing import Any, BinaryIO
 from zipfile import BadZipFile, ZIP_DEFLATED, ZIP_STORED, ZipFile, ZipInfo
 from zlib import error as ZlibError
 
-from alphaforge.cli.artifacts import parse_artifact_json
-from alphaforge.cli.errors import WorkflowError
+from alphaforge.experiments.artifacts import parse_artifact_json
+from alphaforge.common.errors import WorkflowError
 
 _MAX_FILES = 4096
 _MAX_BYTES = 4 * 1024**3

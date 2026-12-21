@@ -13,7 +13,7 @@ from alphaforge.analytics import (
     summarize_ic,
     summarize_signal_coverage,
 )
-from alphaforge.cli.errors import WorkflowError
+from alphaforge.common.errors import WorkflowError
 from alphaforge.cli.pipeline import (
     ExperimentInputs,
     add_signal_from_config,

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pandas as pd
 
-from alphaforge.cli.errors import WorkflowError
+from alphaforge.common.errors import WorkflowError
 from alphaforge.common import AlphaForgeConfig
 from alphaforge.data import (
     apply_split_adjustments,

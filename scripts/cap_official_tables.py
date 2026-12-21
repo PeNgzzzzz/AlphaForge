@@ -5,7 +5,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from alphaforge.cli.errors import WorkflowError
+from alphaforge.common.errors import WorkflowError
 
 # marks is the common reference. Pair each change with its immediate input as well.
 AGAINST = {

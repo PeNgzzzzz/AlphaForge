@@ -23,7 +23,7 @@ from alphaforge.analytics.walk_forward import (
     BENCHMARK_METRICS,
     summarize_walk_forward_benchmark,
 )
-from alphaforge.cli.errors import WorkflowError
+from alphaforge.common.errors import WorkflowError
 from alphaforge.cli.validation import normalize_positive_int
 from alphaforge.cli.walk_forward_exports import OOS_BENCHMARK_COLUMNS, attach_oos_benchmark
 from alphaforge.common.csv_io import read_csv_round_trip

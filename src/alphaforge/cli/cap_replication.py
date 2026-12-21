@@ -9,7 +9,7 @@ import pandas as pd
 
 from alphaforge.analytics import cap_controls, universe_controls
 from alphaforge.cli import momentum_cap, momentum_universe, pipeline, settled_training, walk_forward
-from alphaforge.cli.errors import WorkflowError
+from alphaforge.common.errors import WorkflowError
 from alphaforge.common.config import AlphaForgeConfig
 from alphaforge.data.market_data import CLOSE_COLUMNS
 from alphaforge.features.membership_join import attach_memberships_asof

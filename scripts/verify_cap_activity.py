@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import TextIO
 from zipfile import ZipFile
 
-from alphaforge.cli.errors import WorkflowError
+from alphaforge.common.errors import WorkflowError
 
 # The archive is partitioned by month. Retain both new classes on the merger date.
 REQUESTS = {

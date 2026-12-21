@@ -8,7 +8,7 @@ import numpy as np
 import pandas as pd
 
 from alphaforge.analytics import cap_controls, universe_controls
-from alphaforge.cli.errors import WorkflowError
+from alphaforge.common.errors import WorkflowError
 from alphaforge.cli.momentum_diagnostics import MomentumDiagnostics
 from alphaforge.cli.momentum_inference import draw_starts
 from alphaforge.cli.momentum_panel import scores_at_age

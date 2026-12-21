@@ -26,7 +26,7 @@ from alphaforge.analytics import (
     summarize_signal_coverage,
     summarize_signal_coverage_by_group,
 )
-from alphaforge.cli.errors import WorkflowError
+from alphaforge.common.errors import WorkflowError
 from alphaforge.cli.pipeline import (
     add_signal_from_config,
     build_weights_from_config,

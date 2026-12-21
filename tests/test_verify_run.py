@@ -11,7 +11,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from alphaforge.cli import experiment_fingerprints as fingerprints
+from alphaforge.experiments import fingerprints
 from alphaforge.cli.errors import WorkflowError
 from alphaforge.cli.main import main
 from alphaforge.cli.research_metadata import build_config_snapshot, restore_config_snapshot

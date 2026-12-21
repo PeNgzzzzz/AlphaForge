@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 
 from alphaforge.analytics.resampling import adjust_pvalues
-from alphaforge.cli.errors import WorkflowError
+from alphaforge.common.errors import WorkflowError
 from alphaforge.cli.pipeline import ExperimentInputs
 
 

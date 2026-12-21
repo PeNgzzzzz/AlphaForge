@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from alphaforge.cli.artifacts import write_artifact_bundle
+from alphaforge.experiments.artifacts import write_artifact_bundle
 from alphaforge.cli.pipeline import load_experiment_inputs
 from alphaforge.cli.research_metadata import build_artifact_research_context
 from alphaforge.cli.walk_forward_timing import FillTimingStudy, run_fill_timing_study

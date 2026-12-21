@@ -9,7 +9,7 @@ import numpy as np
 import pandas as pd
 
 from alphaforge.analytics.return_gap import attribute_gap_by_symbol, compute_return_gap
-from alphaforge.cli.errors import WorkflowError
+from alphaforge.common.errors import WorkflowError
 from alphaforge.cli.pipeline import (
     ExperimentInputs,
     build_weights_from_config,

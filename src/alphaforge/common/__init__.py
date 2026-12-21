@@ -16,7 +16,7 @@ from alphaforge.common.config import (
     TradingStatusConfig,
     load_pipeline_config,
 )
-from alphaforge.common.errors import AlphaForgeError
+from alphaforge.common.errors import AlphaForgeError, WorkflowError
 from alphaforge.common.validation import (
     normalize_choice_string,
     normalize_finite_float,
@@ -36,6 +36,7 @@ from alphaforge.common.validation import (
 
 __all__ = [
     "AlphaForgeError",
+    "WorkflowError",
     "AlphaForgeConfig",
     "BorrowAvailabilityConfig",
     "CalendarConfig",

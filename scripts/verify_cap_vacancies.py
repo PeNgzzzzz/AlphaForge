@@ -15,7 +15,7 @@ from urllib.request import Request, urlopen
 
 import pandas as pd
 
-from alphaforge.cli.errors import WorkflowError
+from alphaforge.common.errors import WorkflowError
 from alphaforge.common.csv_io import read_csv_round_trip
 from alphaforge.common.errors import AlphaForgeError
 

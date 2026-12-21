@@ -7,7 +7,7 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 
-from alphaforge.cli.errors import WorkflowError
+from alphaforge.common.errors import WorkflowError
 from alphaforge.cli.momentum_diagnostics import MomentumDiagnostics
 from alphaforge.cli.walk_forward_gap import _digest
 from alphaforge.portfolio.breadth import membership_slots

@@ -13,10 +13,10 @@ from alphaforge.cli import (
     cap_training, momentum_cap, momentum_comparison, momentum_diagnostics, momentum_hypotheses,
     momentum_inference, momentum_panel, momentum_universe, walk_forward,
 )
-from alphaforge.cli.artifacts import parse_artifact_json, write_artifact_bundle
+from alphaforge.experiments.artifacts import parse_artifact_json, write_artifact_bundle
 from alphaforge.cli.data_loading import load_benchmark_returns_from_config, load_market_data_from_config
-from alphaforge.cli.errors import WorkflowError
-from alphaforge.cli.experiment_fingerprints import experiment_fingerprints, input_stamps
+from alphaforge.common.errors import WorkflowError
+from alphaforge.experiments.fingerprints import experiment_fingerprints, input_stamps
 from alphaforge.cli.pipeline import ExperimentInputs, build_dataset_from_market_data
 from alphaforge.cli.research_metadata import build_artifact_research_context
 from alphaforge.cli.walk_forward_gap import _digest

@@ -11,8 +11,8 @@ import pandas as pd
 
 from alphaforge.analytics import summarize_backtest
 from alphaforge.analytics.performance import TRADING_DAYS_PER_YEAR
-from alphaforge.cli.errors import WorkflowError
-from alphaforge.cli.experiment_fingerprints import differing_entries, digest as _digest
+from alphaforge.common.errors import WorkflowError
+from alphaforge.experiments.fingerprints import differing_entries, digest as _digest
 from alphaforge.cli.walk_forward_report import WalkForwardReport
 from alphaforge.common.validation import normalize_finite_float, parse_numeric_series
 

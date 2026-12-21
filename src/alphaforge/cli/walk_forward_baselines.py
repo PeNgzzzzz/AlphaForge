@@ -8,7 +8,7 @@ import numpy as np
 import pandas as pd
 
 from alphaforge.analytics import summarize_backtest
-from alphaforge.cli.errors import WorkflowError
+from alphaforge.common.errors import WorkflowError
 from alphaforge.cli.pipeline import ExperimentInputs, require_backtest_config, require_portfolio_config
 from alphaforge.cli.walk_forward import (
     _evaluate_selected_path,

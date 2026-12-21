@@ -12,7 +12,7 @@ import pandas as pd
 from alphaforge.analytics.resampling import (
     adjust_pvalues, circular_block_means, circular_mean_bounds, permuted_means, summarize_draws,
 )
-from alphaforge.cli.errors import WorkflowError
+from alphaforge.common.errors import WorkflowError
 from alphaforge.cli.momentum_diagnostics import MomentumDiagnostics
 from alphaforge.cli.momentum_hypotheses import HypothesisPanel, build_hypotheses, diagnostic_hashes
 from alphaforge.common.validation import normalize_positive_int

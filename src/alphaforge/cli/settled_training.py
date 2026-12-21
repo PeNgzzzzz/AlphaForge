@@ -9,7 +9,7 @@ import pandas as pd
 
 from alphaforge.backtest.settlements import SETTLEMENT_FIELDS
 from alphaforge.cli import cap_training, momentum_universe, walk_forward
-from alphaforge.cli.errors import WorkflowError
+from alphaforge.common.errors import WorkflowError
 from alphaforge.cli.momentum_diagnostics import MomentumDiagnostics
 from alphaforge.cli.pipeline import ExperimentInputs, run_backtest_with_config
 from alphaforge.data.market_data import CANONICAL_OHLCV_COLUMNS, CLOSE_COLUMNS

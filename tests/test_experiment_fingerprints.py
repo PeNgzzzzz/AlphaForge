@@ -12,7 +12,8 @@ import subprocess
 import pandas as pd
 import pytest
 
-from alphaforge.cli import experiment_fingerprints as fingerprints, pipeline
+from alphaforge.cli import pipeline
+from alphaforge.experiments import fingerprints
 from alphaforge.cli.artifacts import (
     load_experiment_registry,
     load_run_index,

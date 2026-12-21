@@ -9,7 +9,7 @@ import pandas as pd
 
 from alphaforge.analytics.momentum_diagnostics import daily_response, rank_ic, summarize_response
 from alphaforge.cli.breadth_targets import prepare_breadth
-from alphaforge.cli.errors import WorkflowError
+from alphaforge.common.errors import WorkflowError
 from alphaforge.cli.momentum_panel import MomentumPanel, prepare_panel, scores_at_age
 from alphaforge.cli.pipeline import ExperimentInputs
 

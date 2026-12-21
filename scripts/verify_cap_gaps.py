@@ -9,7 +9,7 @@ import numpy as np
 import pandas as pd
 
 from alphaforge.analytics import cap_replication, resampling
-from alphaforge.cli.errors import WorkflowError
+from alphaforge.common.errors import WorkflowError
 
 if TYPE_CHECKING:
     from scripts.study_cap_replication import Plan

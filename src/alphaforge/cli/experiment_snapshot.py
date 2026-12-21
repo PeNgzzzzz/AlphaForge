@@ -11,12 +11,12 @@ from typing import Any, Callable, Collection, Mapping
 
 import pandas as pd
 
-from alphaforge.cli.artifacts import (
+from alphaforge.experiments.artifacts import (
     with_run_identity, write_artifact_bundle, write_indexed_artifact_bundle,
 )
-from alphaforge.cli.dependency_lock import LOCK_FILE, lock_bytes
-from alphaforge.cli.errors import WorkflowError
-from alphaforge.cli.experiment_fingerprints import check_input_copy
+from alphaforge.experiments.dependency_lock import LOCK_FILE, lock_bytes
+from alphaforge.common.errors import WorkflowError
+from alphaforge.experiments.fingerprints import check_input_copy
 from alphaforge.cli.pipeline import ExperimentInputs
 from alphaforge.cli.source_snapshot import source_manifest, write_source_snapshot
 

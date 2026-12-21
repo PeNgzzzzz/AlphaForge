@@ -11,7 +11,7 @@ import pandas as pd
 from alphaforge.analytics.breadth import compare_breadth, path_metrics
 from alphaforge.backtest.breadth import BreadthReplay, replay_breadth
 from alphaforge.cli.breadth_targets import BreadthDesign, prepare_breadth, ranked_targets
-from alphaforge.cli.errors import WorkflowError
+from alphaforge.common.errors import WorkflowError
 from alphaforge.cli.pipeline import ExperimentInputs, run_backtest_with_config
 from alphaforge.cli.walk_forward_gap import _digest
 from alphaforge.common.validation import normalize_positive_int

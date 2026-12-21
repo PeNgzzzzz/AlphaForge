@@ -9,7 +9,7 @@ import pandas as pd
 
 from alphaforge.backtest.breadth import EXECUTION
 from alphaforge.backtest.schedule import build_rebalance_date_lookup, fill_delay_periods
-from alphaforge.cli.errors import WorkflowError
+from alphaforge.common.errors import WorkflowError
 from alphaforge.cli.pipeline import ExperimentInputs, build_weights_from_config
 from alphaforge.cli.walk_forward import (
     _oos_inputs,

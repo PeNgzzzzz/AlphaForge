@@ -11,7 +11,8 @@ import shutil
 import pandas as pd
 import pytest
 
-from alphaforge.cli import dependency_lock, experiment_snapshot
+from alphaforge.cli import experiment_snapshot
+from alphaforge.experiments import dependency_lock
 from alphaforge.cli.comparison import list_indexed_runs, prepare_run_comparison
 from alphaforge.cli.errors import WorkflowError
 from alphaforge.cli.main import main

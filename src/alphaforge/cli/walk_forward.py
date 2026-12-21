@@ -20,7 +20,7 @@ from alphaforge.analytics import (
 )
 from alphaforge.analytics.walk_forward import summarize_walk_forward_benchmark
 from alphaforge.cli.data_loading import load_benchmark_returns_from_config, load_market_data_from_config
-from alphaforge.cli.errors import WorkflowError
+from alphaforge.common.errors import WorkflowError
 from alphaforge.cli.parameter_sweep import (
     normalize_sweep_values,
     replace_signal_parameter,

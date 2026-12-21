@@ -8,7 +8,7 @@ import numpy as np
 import pandas as pd
 
 from alphaforge.analytics import cap_controls, cap_vacancies, vacancy_ranks
-from alphaforge.cli.errors import WorkflowError
+from alphaforge.common.errors import WorkflowError
 
 PANELS = tuple(f"index_{tier}" for tier in cap_controls.TIERS)
 PATHS = ("rolling", "sp600")

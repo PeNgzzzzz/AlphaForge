@@ -9,7 +9,7 @@ import pandas as pd
 
 from alphaforge.analytics.momentum_diagnostics import rank_groups
 from alphaforge.cli.breadth_targets import BreadthDesign
-from alphaforge.cli.errors import WorkflowError
+from alphaforge.common.errors import WorkflowError
 from alphaforge.cli.parameter_sweep import replace_signal_parameter
 from alphaforge.cli.pipeline import ExperimentInputs, add_signal_from_config
 from alphaforge.cli.walk_forward_gap import _digest

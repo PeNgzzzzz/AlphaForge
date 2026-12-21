@@ -26,9 +26,9 @@ from alphaforge.cli.data_loading import (
     load_trading_calendar_from_config,
     load_trading_status_from_config,
 )
-from alphaforge.cli.dependency_lock import build_dependency_lock
-from alphaforge.cli.errors import WorkflowError
-from alphaforge.cli.experiment_fingerprints import experiment_fingerprints, input_roles, input_stamps
+from alphaforge.experiments.dependency_lock import build_dependency_lock
+from alphaforge.common.errors import WorkflowError
+from alphaforge.experiments.fingerprints import experiment_fingerprints, input_roles, input_stamps
 from alphaforge.common import AlphaForgeConfig
 from alphaforge.common.validation import normalize_decision_column
 from alphaforge.features import build_research_dataset

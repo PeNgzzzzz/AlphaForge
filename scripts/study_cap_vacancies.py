@@ -10,7 +10,7 @@ import numpy as np
 import pandas as pd
 
 from alphaforge.analytics import vacancy_ranks
-from alphaforge.cli.artifacts import write_artifact_bundle
+from alphaforge.experiments.artifacts import write_artifact_bundle
 from alphaforge.common.errors import AlphaForgeError
 
 if __package__:

@@ -9,8 +9,8 @@ import numpy as np
 import pandas as pd
 
 from alphaforge.analytics import cap_vacancies
-from alphaforge.cli.artifacts import parse_artifact_json
-from alphaforge.cli.errors import WorkflowError
+from alphaforge.experiments.artifacts import parse_artifact_json
+from alphaforge.common.errors import WorkflowError
 from alphaforge.common.csv_io import read_csv_round_trip
 
 if __package__:

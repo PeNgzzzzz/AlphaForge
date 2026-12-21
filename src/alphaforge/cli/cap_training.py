@@ -9,7 +9,7 @@ import pandas as pd
 
 from alphaforge.backtest import BacktestError
 from alphaforge.cli import momentum_universe, walk_forward
-from alphaforge.cli.errors import WorkflowError
+from alphaforge.common.errors import WorkflowError
 from alphaforge.cli.momentum_diagnostics import MomentumDiagnostics
 from alphaforge.cli.pipeline import ExperimentInputs, run_backtest_with_config
 from alphaforge.cli.walk_forward_gap import _digest

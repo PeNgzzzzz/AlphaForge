@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 
 from alphaforge.analytics import cap_controls, cap_replication, cap_vacancies, joint_gaps
-from alphaforge.cli.errors import WorkflowError
+from alphaforge.common.errors import WorkflowError
 
 if __package__:
     from . import cap_vacancy_replay as replay

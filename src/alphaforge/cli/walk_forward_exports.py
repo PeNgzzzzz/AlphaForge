@@ -6,7 +6,7 @@ import pandas as pd
 
 from alphaforge.analytics import compute_drawdown_series
 from alphaforge.backtest.ledger import label_position_rows
-from alphaforge.cli.errors import WorkflowError
+from alphaforge.common.errors import WorkflowError
 from alphaforge.cli.pipeline import attach_benchmark_to_backtest
 from alphaforge.common.config import BacktestConfig
 

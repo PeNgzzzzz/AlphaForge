@@ -10,12 +10,12 @@ from typing import Any
 
 import pandas as pd
 
-from alphaforge.cli.artifacts import (
+from alphaforge.experiments.artifacts import (
     indexed_run_directory, load_run_index, parse_artifact_json, write_dataframe, write_json, write_text,
 )
-from alphaforge.cli.dependency_lock import compare_dependency_lock, read_dependency_lock
-from alphaforge.cli.errors import WorkflowError
-from alphaforge.cli.experiment_fingerprints import differing_entries, fingerprint_index_fields
+from alphaforge.experiments.dependency_lock import compare_dependency_lock, read_dependency_lock
+from alphaforge.common.errors import WorkflowError
+from alphaforge.experiments.fingerprints import differing_entries, fingerprint_index_fields
 from alphaforge.cli.experiment_snapshot import active_configuration, snapshot_context
 from alphaforge.cli.parameter_sweep import build_sweep_artifact_metadata, run_signal_parameter_sweep
 from alphaforge.cli.pipeline import ExperimentInputs, active_input_roles, load_experiment_inputs

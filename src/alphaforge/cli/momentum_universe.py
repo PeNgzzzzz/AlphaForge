@@ -9,7 +9,7 @@ import numpy as np
 import pandas as pd
 
 from alphaforge.cli import momentum_panel, walk_forward
-from alphaforge.cli.errors import WorkflowError
+from alphaforge.common.errors import WorkflowError
 from alphaforge.cli.momentum_diagnostics import MomentumDiagnostics, _responses, _summaries
 from alphaforge.cli.parameter_sweep import replace_signal_parameter
 from alphaforge.cli.pipeline import ExperimentInputs, add_signal_from_config, build_weights_from_config
