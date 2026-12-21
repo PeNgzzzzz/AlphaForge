@@ -23,6 +23,9 @@ For the implementation, follow [one portfolio through the engine](architecture.m
 the rows used to compute them. Use `generate_target_weight_orders` and
 `build_position_ledger` with the same execution settings to inspect individual
 orders and holdings. All three functions are available from `alphaforge.backtest`.
+For an independent check, the [reference ledger](reference-ledger.md) starts
+from the original quotes and targets, sizes its own orders and marks inventory
+in units of gross NAV.
 
 ## Timing and evaluation conventions
 
