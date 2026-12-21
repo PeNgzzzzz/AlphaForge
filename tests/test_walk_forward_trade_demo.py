@@ -57,9 +57,16 @@ def test_published_demo_matches_replayed_rows(demo: Path, tmp_path: Path) -> Non
     exported = json.loads((tmp_path / "walk.json").read_text(encoding="utf-8"))
     published = json.loads((root / "site/walk.json").read_text(encoding="utf-8"))
     assert exported.keys() == published.keys() == {"daily", "windows", "scores", "trades"}
+    discrete = {"fold_index", "decision_fold_index", "parameter_value", "selected_parameter_value"}
     for table, rows in published.items():
-        for actual, expected in zip(exported[table], rows, strict=True):
-            assert actual == pytest.approx(expected, rel=1e-9, abs=1e-12)
+        for index, (actual, expected) in enumerate(zip(exported[table], rows, strict=True)):
+            assert actual.keys() == expected.keys()
+            for key, value in expected.items():
+                context = f"{table}[{index}].{key}"
+                if isinstance(value, str) or key in discrete:
+                    assert actual[key] == value, context
+                else:
+                    assert actual[key] == pytest.approx(value, rel=1e-9, abs=1e-12), context
 
 
 def test_demo_costs_belong_to_the_return_fold(demo: Path) -> None:

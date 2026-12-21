@@ -67,9 +67,10 @@ python -m pytest -q -W error tests/test_demo_site.py tests/test_walk_forward_tra
 
 The [exporter](../scripts/export_demo.py) selects named fields only.
 It leaves `research.json` untouched unless supplied with `--study-dir`.
-The tests rebuild the four-stock snapshot and compare each field against
-the published data using the replay tolerances. They also check daily and
-window costs, calendar compounding and the published confidence intervals.
+The tests rebuild the four-stock snapshot. Dates, symbols, window numbers
+and lookbacks must match exactly. Continuous values use the existing
+replay tolerances. The tests also check daily and window costs, calendar
+compounding and the published confidence intervals.
 
 Regenerating the research snapshot requires the separate
 [historical inputs](research/README.md). With `djia_multiyear/` and
