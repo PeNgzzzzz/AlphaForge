@@ -11,10 +11,23 @@ export function performanceChart({ windows, daily }, initial, selectWindow) {
   const changes = windows.filter((w, i) => i && w.selected_parameter_value !== windows[i - 1].selected_parameter_value);
   let mode = "Return";
   let selected = initial;
-  let cursor = daily.length;
+  let cursor = points.findIndex(row => row.fold_index === initial);
   let x, y, step;
 
-  function choose(index) {
+  function choose(i, show = false) {
+    // Only an explicit selection moves the link. Hovering on the way to it must not.
+    cursor = i;
+    inspect(i, show);
+    const row = points[i];
+    const link = $("#session-link");
+    link.hidden = i === 0;
+    if (i) {
+      link.href = `#ledger/${row.date}`;
+      link.querySelector("span").textContent = `${day(row.date)} ledger`;
+    } else {
+      link.removeAttribute("href");
+    }
+    const index = row.fold_index || 1;
     if (index === selected && strip.querySelector('[aria-pressed="true"]')) return;
     selected = index;
     for (const button of strip.children) {
@@ -25,7 +38,6 @@ export function performanceChart({ windows, daily }, initial, selectWindow) {
   }
 
   function inspect(i, show = true) {
-    cursor = i;
     const row = points[i];
     const label = row.fold_index ? `Window ${row.fold_index}` : "Starting NAV";
     const value = mode === "NAV" ? n => n.toFixed(6) : n => pct(n - 1);
@@ -85,7 +97,9 @@ export function performanceChart({ windows, daily }, initial, selectWindow) {
     inspect(cursor, false);
   }
 
-  for (const button of strip.children) button.onclick = () => choose(Number(button.value));
+  for (const button of strip.children) {
+    button.onclick = () => choose(points.findIndex(row => row.fold_index === Number(button.value)));
+  }
   onSelect($("#performance .tabs"), name => {
     mode = name;
     $("#legend").innerHTML = mode === "Costs"
@@ -98,11 +112,7 @@ export function performanceChart({ windows, daily }, initial, selectWindow) {
   }
   plot.onpointermove = event => inspect(index(event));
   plot.onpointerleave = () => inspect(cursor, false);
-  plot.onclick = event => {
-    const i = index(event);
-    choose(points[i].fold_index || 1);
-    inspect(i);
-  };
+  plot.onclick = event => choose(index(event), true);
   plot.onfocus = () => inspect(cursor);
   plot.onblur = plot.onpointerleave;
   plot.onkeydown = event => {
@@ -111,12 +121,10 @@ export function performanceChart({ windows, daily }, initial, selectWindow) {
     if (event.key === "Escape") return inspect(cursor, false);
     if (!Object.hasOwn(keys, event.key)) return;
     event.preventDefault();
-    const i = Math.min(daily.length, Math.max(0, keys[event.key]));
-    choose(points[i].fold_index || 1);
-    inspect(i);
+    choose(Math.min(daily.length, Math.max(0, keys[event.key])), true);
   };
   draw();
-  choose(initial);
+  choose(cursor);
   const observer = new ResizeObserver(draw);
   observer.observe(plot);
   return () => observer.disconnect();
