@@ -38,7 +38,7 @@ flowchart TD
 start from cash on the same date. Each history runs through the last training
 close once. A window reads only its own training slice. Forward returns
 that mature later stay out of its IC and coverage calculations. Some schedules
-require a separate warm-up for each window. The [benchmark](benchmarks.md)
+require a separate warm-up for each window. The [training benchmark](benchmarks.md#walk-forward-training-replay-benchmark)
 measures both cases.
 
 **Testing.** The first test window starts from cash. Training inventories
@@ -47,12 +47,21 @@ the final training close, subject to the [fill rule](backtesting.md).
 Subsequent windows inherit the test portfolio. That is why a decision in
 one window can generate a transaction cost in the next.
 
+**Daily execution.** The [engine](../src/alphaforge/backtest/engine.py)
+indexes rows by session once. Each symbol keeps its own weight and unfinished
+order across sessions. The engine processes dates in order, applies constraints
+across that day's symbols, then marks holdings and settles exits. It records
+each result at the original row position, including terminal rows appended
+after the quotes. [Time and memory measurements](benchmarks.md#daily-execution)
+cover both single-session and three-session orders.
+
 ## Check the boundaries
 
 | Change to the inputs or ledger | Regression test |
 | --- | --- |
 | Change a future quote and check earlier weights. | [Feature and label isolation](../tests/test_label_isolation.py) |
 | Compare shared training against independent histories. | [Training replay](../tests/test_walk_forward_training.py) |
+| Block a slice of a staggered plan or deliver two exits to one buyer. | [Daily execution replay](../tests/test_daily_execution_replay.py) |
 | Alter both ledgers to agree on an incorrect opening position. | [Trade continuity](../tests/test_walk_forward_trade_demo.py) |
 | Deliver merger consideration with a partially executed plan. | [Exit settlement](../tests/test_exit_settlements.py) |
 | Change source code while preserving numerical outputs. | [Installed experiment replay](../tests/test_ci_experiment_replay.py) |
