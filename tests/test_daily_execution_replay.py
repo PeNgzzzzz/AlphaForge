@@ -6,7 +6,13 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from alphaforge.backtest import BacktestError, prepare_daily_backtest_panel, run_daily_backtest
+from alphaforge.backtest import (
+    BacktestError,
+    build_position_ledger,
+    generate_target_weight_orders,
+    prepare_daily_backtest_panel,
+    run_daily_backtest,
+)
 from scripts.benchmark_daily_backtest import _assert_exact
 
 
@@ -16,6 +22,29 @@ def _quotes(symbol: str, weights: list[float]) -> pd.DataFrame:
         "open": 8.0, "high": 8.0, "low": 8.0, "close": 8.0, "raw_close": 8.0,
         "volume": 1000.0, "portfolio_weight": weights,
     })
+
+
+def test_delayed_reversal_has_one_trade_and_cost_history_across_views() -> None:
+    # A 75% turnover cap allows the 50% long to reverse only as far as 25% short.
+    frame = _quotes("A", [0.5, -0.5, 0.0, 0.0, 0.0, 0.0]).assign(borrow_bps=20.0)
+    execution = dict(fill_timing="next_close", max_turnover=0.75)
+    orders = generate_target_weight_orders(frame, **execution)
+    ledger = build_position_ledger(frame, borrow_fee_bps_column="borrow_bps", **execution)
+    daily, panel = run_daily_backtest(
+        frame, **execution, borrow_fee_bps_column="borrow_bps",
+        commission_bps=4.0, slippage_bps=2.0, return_panel=True,
+    )
+
+    assert orders.date.tolist() == ledger.date.tolist() == frame.date.iloc[2:5].tolist()
+    assert orders.executed_order_side.tolist() == ledger.trade_side.tolist() == ["buy", "sell", "buy"]
+    assert orders.executed_order_weight.tolist() == ledger.trade_weight.tolist() == [0.5, -0.75, 0.25]
+    assert panel.executed_weight.tolist() == [0.0, 0.0, 0.5, -0.25, 0.0, 0.0]
+    assert daily.turnover.tolist() == [0.0, 0.0, 0.5, 0.75, 0.25, 0.0]
+    borrow = 0.25 * 20 / 10_000 / 252
+    assert ledger.borrow_cost_contribution.tolist() == [0.0, borrow, 0.0]
+    assert daily.borrow_cost.tolist() == [0.0, 0.0, 0.0, borrow, 0.0, 0.0]
+    expected = -daily.turnover * 6 / 10_000 - daily.borrow_cost
+    np.testing.assert_allclose(daily.net_return, expected, rtol=0, atol=1e-18)
 
 
 def test_terminal_return_keeps_the_original_reduction_order_for_drift() -> None:

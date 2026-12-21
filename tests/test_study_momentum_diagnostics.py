@@ -9,13 +9,12 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from alphaforge.cli.breadth_targets import prepare_breadth
-from alphaforge.cli.errors import WorkflowError
-from alphaforge.cli.momentum_diagnostics import MomentumDiagnostics, run_momentum_diagnostics
-from alphaforge.cli.momentum_panel import prepare_panel
-from alphaforge.cli.pipeline import ExperimentInputs, load_experiment_inputs
-from alphaforge.cli.walk_forward import run_walk_forward_with_details
 from alphaforge.common.csv_io import read_csv_round_trip
+from alphaforge.common.errors import WorkflowError
+from alphaforge.research import ExperimentInputs, load_experiment_inputs, run_walk_forward_with_details
+from alphaforge.research.breadth_targets import prepare_breadth
+from alphaforge.research.momentum_diagnostics import MomentumDiagnostics, run_momentum_diagnostics
+from alphaforge.research.momentum_panel import prepare_panel
 
 ROOT = Path(__file__).resolve().parents[1]
 DATES = pd.bdate_range("2023-11-21", periods=66)

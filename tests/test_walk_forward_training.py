@@ -9,10 +9,8 @@ import pandas as pd
 import pytest
 
 from alphaforge.backtest import BacktestError
-from alphaforge.research import training, walk_forward as wf
-from alphaforge.cli.errors import WorkflowError
-from alphaforge.cli.pipeline import load_experiment_inputs
-from alphaforge.common import AlphaForgeConfig, load_pipeline_config
+from alphaforge.common import AlphaForgeConfig, WorkflowError, load_pipeline_config
+from alphaforge.research import load_experiment_inputs, training, walk_forward as wf
 
 
 def _record_training_dates(monkeypatch: pytest.MonkeyPatch) -> list[list[pd.Timestamp]]:

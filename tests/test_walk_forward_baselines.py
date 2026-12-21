@@ -8,15 +8,13 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from alphaforge.cli.errors import WorkflowError
-from alphaforge.cli.pipeline import load_experiment_inputs
-from alphaforge.cli.walk_forward import run_walk_forward_with_details
+from alphaforge.common import AlphaForgeConfig, WorkflowError, load_pipeline_config
+from alphaforge.common.config import MembershipsConfig, UniverseConfig
+from alphaforge.research import load_experiment_inputs, run_walk_forward_with_details
 from alphaforge.research.walk_forward_baselines import (
     equal_weight_targets,
     run_walk_forward_baselines,
 )
-from alphaforge.common import AlphaForgeConfig, load_pipeline_config
-from alphaforge.common.config import MembershipsConfig, UniverseConfig
 
 SETTINGS = dict(parameter_name="lookback", values=[1, 2], train_periods=4, test_periods=2)
 
