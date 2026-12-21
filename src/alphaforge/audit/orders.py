@@ -8,7 +8,7 @@ from math import copysign, isfinite
 import numpy as np
 import pandas as pd
 
-from alphaforge.audit.inputs import LedgerError, Quote, flag_columns
+from alphaforge.audit.inputs import Exit, LedgerError, Quote, flag_columns
 from alphaforge.common.config import BacktestConfig
 
 # The rule used by the strategy for pending orders, available funds and turnover.
@@ -180,7 +180,7 @@ class OrderBook:
             "turnover_budget_remaining_before": before, "turnover_budget_remaining_after": self.remaining,
         }
 
-    def carry(self, orders: dict[str, Order], positions: dict[str, dict]) -> None:
+    def carry(self, orders: dict[str, Order], positions: dict[str, dict], events: dict[str, Exit]) -> None:
         """Keep sizing in binary64 weight space for discontinuous minimum sizes.
 
         The cash book marks actual units separately. Converting those amounts
@@ -191,8 +191,15 @@ class OrderBook:
             raise LedgerError("Invalid growth for sizing orders.")
         self.weights = {}
         for name, row in positions.items():
-            if not row.get("is_settlement"):
+            if name not in events:
                 factor = (1 + (row["asset_return"] or 0.0)) / growth
-                weight = orders[name].weight * factor + row.get("stock_received_weight", 0.0)
+                weight = orders[name].weight * factor
                 if weight:
                     self.weights[name] = weight
+        # Apply each stock leg after marking the successor's own holdings.
+        # The cash journal's independently converted receipts are for comparison only.
+        for name, event in events.items():
+            if event.successor is not None:
+                received = orders[name].weight * (event.stock_factor / growth)
+                if received:
+                    self.weights[event.successor] = self.weights.get(event.successor, 0.0) + received

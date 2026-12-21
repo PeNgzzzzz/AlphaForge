@@ -93,7 +93,9 @@ daily=run.oos_daily, positions=run.oos_positions, trades=run.oos_trades)`.
   schedules, partial orders, size limits, funding and turnover budgets.
   It keeps the original decision on each pending plan. Order sizing stays
   in floating-point weights because a one-bit difference can change a strict
-  minimum-trade comparison.
+  minimum-trade comparison. After a stock acquisition, each delivery adds
+  to the successor's weight directly. Converting receipts from the cash
+  journal back into weights can change which side of the cutoff a trade lands on.
 - **Cash and drift.** The [cash journal](../src/alphaforge/audit/book.py)
   carries amounts, debits purchases, credits sales and marks units at the
   next close. It checks the residual cash implied by reported weights before

@@ -41,8 +41,13 @@ class Quote:
 @dataclass(frozen=True)
 class Exit:
     cash: float
-    shares: float
+    stock_value: float
+    last_price: float
     successor: str | None
+
+    @property
+    def stock_factor(self) -> float:
+        return self.stock_value / self.last_price
 
 
 def flag_columns(config: BacktestConfig) -> tuple[str | None, ...]:
@@ -202,11 +207,13 @@ def exits_by_date(
             raise LedgerError(f"{symbol} must exit immediately after continuous genuine quotes.")
         quotes = [sessions[dates[index - 1]][symbol]]
         successor = term.successor if term.shares else None
+        stock = 0.0
         if successor is not None:
             if successor not in sessions[date]:
                 raise LedgerError(f"{date.date()} missing successor {successor}.")
             quotes.append(sessions[date][successor])
+            stock = term.shares * quotes[-1].nominal
         if not close_only and any(q.volume <= 0 for q in quotes):
             raise LedgerError("Exit accounting requires genuine traded prices.")
-        events.setdefault(date, {})[symbol] = Exit(term.cash, term.shares, successor)
+        events.setdefault(date, {})[symbol] = Exit(term.cash, stock, quotes[0].nominal, successor)
     return events

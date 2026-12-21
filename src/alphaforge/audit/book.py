@@ -59,7 +59,7 @@ def _totals(positions: dict[str, dict]) -> dict[str, float]:
 
 
 def _mark(
-    amount: float, prior: Quote | None, current: Quote, event: Exit | None, market: dict[str, Quote],
+    amount: float, prior: Quote | None, current: Quote, event: Exit | None,
 ) -> tuple[float | None, float, float, float]:
     """Return interval return, marked inventory, cash and shares delivered at the end."""
     if prior is None:
@@ -68,10 +68,9 @@ def _mark(
         return None, 0.0, 0.0, 0.0
     if event:
         # Deal terms are per actual share, even when price is a rebased return index.
-        shares = amount / prior.nominal
-        stock = event.shares * market[event.successor].nominal if event.successor else 0.0
-        change = (event.cash + stock) / prior.nominal - 1
-        return change, 0.0, shares * event.cash, shares * stock
+        shares = amount / event.last_price
+        change = event.cash / event.last_price + event.stock_factor - 1
+        return change, 0.0, shares * event.cash, shares * event.stock_value
     units = amount / prior.price
     return current.price / prior.price - 1, units * current.price, 0.0, 0.0
 
@@ -120,7 +119,7 @@ def replay(
             event = events.get(name)
             amount = holdings.get(name, 0.0)
             invested = amount + order.trade * gross if order.weight else 0.0
-            change, marks[name], payment, stock = _mark(invested, previous.get(name), quote, event, market)
+            change, marks[name], payment, stock = _mark(invested, previous.get(name), quote, event)
             payments[name] = payment
             if event and event.successor:
                 successor = event.successor
@@ -196,7 +195,7 @@ def replay(
             cash_after_trades=funded, settlement_cash=proceeds, closing_cash=closing_cash,
             closing_inventory=inventory,
         )
-        book.carry(orders, positions)
+        book.carry(orders, positions, events)
         yield Session(daily, positions, orders, cash_path)
         previous, holdings, cash, gross = market, marks, closing_cash, closing
         retired.update(events)

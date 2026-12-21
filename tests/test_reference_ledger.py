@@ -159,6 +159,27 @@ def test_mixed_settlement_values_the_last_fill_then_credits_the_successor_once()
         verify_daily_ledger(frame, daily, panel, config=config, settlements=terms)
 
 
+@pytest.mark.parametrize(("price", "cash", "ratio", "clipped"), [
+    (10., 1., .4, True), (10., 1., .2, False), (20., 12., .3, False),
+])
+def test_stock_receipt_preserves_the_next_minimum_trade_decision(price, cash, ratio, clipped):
+    old = bars("OLD", [10.] * 2, [.2, .2]).assign(raw_close=10., cap=1.)
+    new = bars("NEW", [price] * 4, [0., 0., .8, 0.]).assign(raw_close=price, cap=.05)
+    frame = pd.concat([old, new], ignore_index=True)
+    terms = pd.DataFrame([dict(
+        symbol="OLD", first_unquoted="2024-01-29", cash=cash, shares=ratio, successor="NEW",
+    )])
+    options = dict(max_trade_weight_column="cap", min_trade_weight=.05)
+    daily, panel = run(frame, settlements=terms, **options)
+    # The old position buys .02 shares. Reconstructing the successor's sizing
+    # weight from its marked value can move the next .05 order across the cutoff.
+    path = verify_daily_ledger(frame, daily, panel, config=BacktestConfig(**options), settlements=terms)
+    assert path.closing_cash.iloc[2] == pytest.approx(.8 + .02 * cash)
+    assert path.closing_inventory.iloc[2] == pytest.approx(.02 * ratio * price)
+    assert bool(path.trade_clip_applied.iloc[-1]) is clipped
+    assert path.turnover.iloc[-1] == pytest.approx(0. if clipped else .05)
+
+
 def test_split_units_and_previous_volume_determine_returns_and_fill_capacity():
     frame = bars("A", [20, 10, 12], [1., 1., 0.]).assign(volume=[10., 50., 0.])
     actions = pd.DataFrame([dict(
