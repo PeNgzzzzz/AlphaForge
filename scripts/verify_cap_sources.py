@@ -13,7 +13,7 @@ from zipfile import ZipFile
 
 import pandas as pd
 
-from alphaforge.cli.errors import WorkflowError
+from alphaforge.common.errors import WorkflowError
 
 if __package__:
     from . import cap_source_evidence as evidence

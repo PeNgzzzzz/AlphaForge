@@ -14,8 +14,8 @@ from urllib.error import HTTPError
 from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 
-from alphaforge.cli.artifacts import parse_artifact_json
-from alphaforge.cli.errors import WorkflowError
+from alphaforge.experiments.artifacts import parse_artifact_json
+from alphaforge.common.errors import WorkflowError
 from alphaforge.common.errors import AlphaForgeError
 
 if __package__:

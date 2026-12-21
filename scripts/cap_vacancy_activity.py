@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from alphaforge.cli.errors import WorkflowError
+from alphaforge.common.errors import WorkflowError
 
 
 def requests(grid: pd.DataFrame, blocked: pd.DataFrame) -> pd.DataFrame:

@@ -9,7 +9,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from alphaforge.cli import dependency_lock as locks
+from alphaforge.experiments import dependency_lock as locks
 from alphaforge.cli.errors import WorkflowError
 from alphaforge.cli.experiment_fingerprints import CORE_DEPENDENCIES, environment_version
 

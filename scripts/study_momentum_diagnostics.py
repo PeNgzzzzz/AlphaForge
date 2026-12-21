@@ -8,11 +8,10 @@ from pathlib import Path
 import numpy as np
 
 from alphaforge.analytics import momentum_diagnostics as metrics
-from alphaforge.cli import momentum_diagnostics as workflow, momentum_panel
-from alphaforge.cli.artifacts import parse_artifact_json, write_artifact_bundle
-from alphaforge.cli.errors import WorkflowError
-from alphaforge.cli.research_metadata import build_artifact_research_context
-from alphaforge.common.errors import AlphaForgeError
+from alphaforge.common.errors import AlphaForgeError, WorkflowError
+from alphaforge.experiments.artifacts import parse_artifact_json, write_artifact_bundle
+from alphaforge.research import momentum_diagnostics as workflow, momentum_panel
+from alphaforge.research.metadata import build_artifact_research_context
 
 if __package__:
     from . import study_multiyear as original

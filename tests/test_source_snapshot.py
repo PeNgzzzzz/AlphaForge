@@ -9,7 +9,8 @@ import shutil
 
 import pytest
 
-from alphaforge.cli import experiment_fingerprints as fingerprints, source_snapshot
+from alphaforge.cli import source_snapshot
+from alphaforge.experiments import fingerprints
 from alphaforge.cli.errors import WorkflowError
 from alphaforge.cli.main import main
 from alphaforge.cli.run_bundle import export_run, import_run

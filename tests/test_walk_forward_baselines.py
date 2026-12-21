@@ -8,15 +8,13 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from alphaforge.cli.errors import WorkflowError
-from alphaforge.cli.pipeline import load_experiment_inputs
-from alphaforge.cli.walk_forward import run_walk_forward_with_details
-from alphaforge.cli.walk_forward_baselines import (
-    _equal_weight_targets,
+from alphaforge.common import AlphaForgeConfig, WorkflowError, load_pipeline_config
+from alphaforge.common.config import MembershipsConfig, UniverseConfig
+from alphaforge.research import load_experiment_inputs, run_walk_forward_with_details
+from alphaforge.research.walk_forward_baselines import (
+    equal_weight_targets,
     run_walk_forward_baselines,
 )
-from alphaforge.common import AlphaForgeConfig, load_pipeline_config
-from alphaforge.common.config import MembershipsConfig, UniverseConfig
 
 SETTINGS = dict(parameter_name="lookback", values=[1, 2], train_periods=4, test_periods=2)
 
@@ -183,12 +181,12 @@ def test_equal_weights_use_all_and_only_eligible_rows_even_without_a_score() -> 
         "is_universe_eligible": [False, False, True, False],
         "forward_return_1d": [1, 0, None, 1],
     })
-    targets = _equal_weight_targets(data)
+    targets = equal_weight_targets(data)
     assert targets.portfolio_weight.tolist() == [0, 0, 1, 0]
-    unfiltered = _equal_weight_targets(data.drop(columns="is_universe_eligible"))
+    unfiltered = equal_weight_targets(data.drop(columns="is_universe_eligible"))
     assert unfiltered.portfolio_weight.eq(0.5).all()
     with pytest.raises(WorkflowError, match="boolean eligibility"):
-        _equal_weight_targets(data.assign(is_universe_eligible=[True, None, True, False]))
+        equal_weight_targets(data.assign(is_universe_eligible=[True, None, True, False]))
 
 
 def test_incompatible_exposure_fails_instead_of_comparing_unlike_strategies() -> None:

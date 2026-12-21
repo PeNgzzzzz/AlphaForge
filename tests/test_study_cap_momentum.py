@@ -14,13 +14,13 @@ import pytest
 
 from alphaforge.analytics.universe_controls import priority_keys
 from alphaforge.backtest import BacktestError
-from alphaforge.cli import cap_training
-from alphaforge.cli.errors import WorkflowError
-from alphaforge.cli.momentum_hypotheses import diagnostic_hashes
-from alphaforge.cli.momentum_inference import draw_orders, draw_starts
-from alphaforge.cli.pipeline import load_experiment_inputs
 from alphaforge.common.csv_io import read_csv_round_trip
+from alphaforge.common.errors import WorkflowError
 from alphaforge.data import load_memberships, validate_ohlcv
+from alphaforge.experiments.fingerprints import table_digest
+from alphaforge.research import cap_training, load_experiment_inputs
+from alphaforge.research.momentum_hypotheses import diagnostic_hashes
+from alphaforge.research.momentum_inference import draw_orders, draw_starts
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -432,7 +432,7 @@ def test_settled_replay_publishes_local_paths_for_all_folds_and_keeps_parent_con
     lock = {
         **setup.lock,
         "complete_prefix": {runner.INDICES[t]: len(data[t]["local_decisions"]) for t in ("mid", "small")},
-        "parent_checks_sha256": {k: runner._digest(original[k]) for k in setup.lock["parent_checks_sha256"]},
+        "parent_checks_sha256": {k: table_digest(original[k]) for k in setup.lock["parent_checks_sha256"]},
     }
     assert all(0 < folds < 32 for folds in lock["complete_prefix"].values())
     plan = replace(setup, prior=prior, lock=lock)

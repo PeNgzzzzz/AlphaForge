@@ -1,9 +1,5 @@
-"""Shared CLI workflow exceptions."""
+"""Compatibility imports for alphaforge.common.errors."""
 
-from __future__ import annotations
+from alphaforge.common.errors import WorkflowError
 
-from alphaforge.common.errors import AlphaForgeError
-
-
-class WorkflowError(AlphaForgeError):
-    """Raised when a CLI workflow cannot run from the provided config."""
+__all__ = ["WorkflowError"]

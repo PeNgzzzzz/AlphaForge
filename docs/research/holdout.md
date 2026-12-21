@@ -109,7 +109,7 @@ and [resampling rules](inference.md#statistical-robustness-of-momentum). Empty
 draws for sparse subsets are counted and excluded as before.
 
 The 120 overall, 84 age, 80 market and 20 annual rows yield 608 entries
-across two metrics. The [original identity rule](../../src/alphaforge/cli/momentum_hypotheses.py)
+across two metrics. The [original identity rule](../../src/alphaforge/research/momentum_hypotheses.py)
 removes the usual 24 repetitions. In one calendar year all 40 annual
 entries also reproduce the common next-close sample. This leaves **544
 distinct tests**. As a sensitivity check, adding 160 p-values of one
@@ -261,7 +261,7 @@ prepared slice. Once `artifacts/holdout_inputs/` contains both verified CSVs,
 omit `--prices` and choose a new or empty output directory for offline replay.
 The date boundaries, universe and statistical settings have no CLI overrides.
 
-- [Isolate the calendar](../../src/alphaforge/cli/momentum_holdout.py) from
+- [Isolate the calendar](../../src/alphaforge/research/momentum_holdout.py) from
   January 2 through December 5, 2025, including the first SPY close and
   40 training days. Refit on each training window using the frozen rules.
   The [replay reference](../../configs/studies/djia_momentum_holdout_reference.json)

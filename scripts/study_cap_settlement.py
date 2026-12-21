@@ -10,15 +10,14 @@ import numpy as np
 import pandas as pd
 
 from alphaforge.analytics import cap_attribution, cap_controls
-from alphaforge.backtest import engine, settlements
-from alphaforge.cli import momentum_cap, momentum_hypotheses, momentum_universe, pipeline, settled_training
-from alphaforge.cli.artifacts import parse_artifact_json, write_artifact_bundle
-from alphaforge.cli.errors import WorkflowError
-from alphaforge.cli.research_metadata import build_artifact_research_context
-from alphaforge.cli.walk_forward_gap import _digest
+from alphaforge.backtest import constraints, costs, engine, positions, schedule, settlements, validation
 from alphaforge.common.csv_io import read_csv_round_trip
-from alphaforge.common.errors import AlphaForgeError
+from alphaforge.common.errors import AlphaForgeError, WorkflowError
 from alphaforge.data import exit_claims, load_memberships
+from alphaforge.experiments.artifacts import parse_artifact_json, write_artifact_bundle
+from alphaforge.experiments.fingerprints import table_digest
+from alphaforge.research import momentum_cap, momentum_hypotheses, momentum_universe, pipeline, settled_training
+from alphaforge.research.metadata import build_artifact_research_context
 
 if __package__:
     from . import cap_settlement_report as reporting
@@ -166,7 +165,7 @@ def _refit(
     # All three local decisions now appear in decisions.csv.
     stacked.pop("local_decisions")
     # Compare the original labels using their original provenance column.
-    if _digest(stacked["labels"].assign(rolling_source="SP500")) != plan.lock["parent_checks_sha256"]["labels"]:
+    if table_digest(stacked["labels"].assign(rolling_source="SP500")) != plan.lock["parent_checks_sha256"]["labels"]:
         raise WorkflowError("Forward labels changed after settlement.")
     for name in ("training_daily", "settlements", "inventory"):
         stacked[name] = pd.concat([
@@ -219,7 +218,7 @@ def _paired_analysis(plan: StudyPlan, compared: dict) -> dict[str, pd.DataFrame]
             table = table.loc[table.rule.isin(primary_rules)].drop(
                 columns=["refit_mid", "refit_small"], errors="ignore",
             )
-        if _digest(table) != expected:
+        if table_digest(table) != expected:
             raise WorkflowError(f"Changed parent control or test: {name}.")
 
     # Check the diagonal against the source diagnostics. Retain just the
@@ -257,7 +256,7 @@ def _paired_analysis(plan: StudyPlan, compared: dict) -> dict[str, pd.DataFrame]
 
 
 def _comparison_hashes(tables: dict) -> dict[str, str]:
-    return {name: _digest(tables[name]) for name in (
+    return {name: table_digest(tables[name]) for name in (
         "panel_daily", "panels", "control_draws", "matrix", "attribution_daily", "attribution",
         "contrasts", "paired_blocks", "stability", "fold_comparison", "terms",
     )}
@@ -299,7 +298,8 @@ def main() -> None:
     tables["input_audit"] = read_csv_round_trip(prepare.derived_paths(prior.protocol)["input_audit"])
     report = reporting.report(tables, plan.lock["study_id"])
     modules = (
-        *parent.STUDY_MODULES, parent, engine, settlements, pipeline, settled_training, cap_attribution, reporting,
+        *parent.STUDY_MODULES, parent, constraints, costs, engine, positions, schedule, settlements, validation,
+        pipeline, settled_training, cap_attribution, reporting,
     )
     write_artifact_bundle(
         output, results=tables.pop("results"), report_text=report,

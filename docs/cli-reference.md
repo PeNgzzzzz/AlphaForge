@@ -97,7 +97,7 @@ round the last digit of high-precision inputs.
 
 When adding a run, AlphaForge reads existing `runs.csv` cells as text.
 It preserves the row and column order, adds new columns at the end and
-leaves missing fields blank. Use `load_run_index` from `alphaforge.cli.artifacts`
+leaves missing fields blank. Use `load_run_index` from `alphaforge.experiments.artifacts`
 for typed queries. It keeps labels such as `00017` and `NA` as text.
 The index is a single-writer file. To check a return already rounded by
 an older writer, consult that run's `metadata.json`. Appending a row cannot

@@ -6,6 +6,7 @@ import argparse
 from contextlib import nullcontext
 from dataclasses import replace
 import hashlib
+from importlib import import_module
 import json
 import multiprocessing
 import os
@@ -58,16 +59,40 @@ def _peak_mib() -> float | None:
     return rss / (1024 ** 2 if sys.platform == "darwin" else 1024)
 
 
+def _workflow_path(source: Path) -> Path:
+    workflow = source / "alphaforge/research/walk_forward.py"
+    if source != SOURCE and not workflow.is_file():
+        return source / "alphaforge/cli/walk_forward.py"
+    return workflow
+
+
+def _workflow_hashes(source: Path) -> dict[str, str]:
+    workflow = _workflow_path(source)
+    files = [workflow, workflow.with_name("pipeline.py")]
+    if workflow.parent.name == "research":
+        files.extend([workflow.with_name("training.py"), workflow.with_name("out_of_sample.py")])
+    files.extend(sorted((source / "alphaforge/backtest").glob("*.py")))
+    return {
+        path.relative_to(source).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
+        for path in files if path.is_file()
+    }
+
+
 def _trial(case: str, prices: Path | None, mode: str, baseline_src: Path | None):
     # Each worker imports exactly one implementation. An archived src directory
     # can serve as the reference even when the prior changes were uncommitted.
     reference = mode == "reference"
     source = baseline_src if reference and baseline_src else SOURCE
     sys.path.insert(0, str(source))
-    from alphaforge.cli import walk_forward as wf
     from alphaforge.common import load_pipeline_config
 
-    if Path(wf.__file__).resolve() != source / "alphaforge/cli/walk_forward.py":
+    workflow = _workflow_path(source)
+    if workflow.parent.name == "research":
+        from alphaforge.research import training as trainer, walk_forward as wf
+    else:
+        # Older trusted archives housed the training loop in the CLI module.
+        trainer = wf = import_module("alphaforge.cli.walk_forward")
+    if Path(wf.__file__).resolve() != workflow:
         raise RuntimeError("The requested AlphaForge source was not imported.")
     config = load_pipeline_config(EXAMPLE)
     if prices is not None:
@@ -78,7 +103,7 @@ def _trial(case: str, prices: Path | None, mode: str, baseline_src: Path | None)
             max_turnover=None, turnover_budget=None,
         ))
     _, _, train, test = CASES[case]
-    replay = wf.run_backtest_with_config
+    replay = trainer.run_backtest_with_config
     lengths = []
     training_seconds = 0.0
     training = True
@@ -99,10 +124,10 @@ def _trial(case: str, prices: Path | None, mode: str, baseline_src: Path | None)
     # With no archived source, use the original per-fold evaluator still used
     # by bounded warm-ups. No benchmark options enter the production API.
     per_fold = (
-        patch.object(wf, "_shared_training_paths", lambda *_: {})
+        patch.object(trainer, "_shared_training_paths", lambda *_: {})
         if reference and baseline_src is None else nullcontext()
     )
-    with per_fold, patch.object(wf, "run_backtest_with_config", timed_replay):
+    with per_fold, patch.object(trainer, "run_backtest_with_config", timed_replay):
         start = perf_counter()
         result = wf.run_walk_forward_with_details(
             config, parameter_name="lookback", values=VALUES, train_periods=train, test_periods=test,
@@ -195,9 +220,10 @@ def main() -> None:
         "lookbacks": VALUES, "repeats": args.repeats,
         "reference": "archived source" if baseline else "per-fold evaluator",
         "walk_forward_sha256": {
-            key: hashlib.sha256((src / "alphaforge/cli/walk_forward.py").read_bytes()).hexdigest()
+            key: hashlib.sha256(_workflow_path(src).read_bytes()).hexdigest()
             for key, src in sources.items()
         },
+        "workflow_modules_sha256": {key: _workflow_hashes(src) for key, src in sources.items()},
         "cases": {},
     }
     with TemporaryDirectory() as directory:

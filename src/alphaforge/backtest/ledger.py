@@ -5,16 +5,15 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from alphaforge.backtest.engine import (
-    BacktestError,
-    _attach_borrow_cost_fields,
-    _check_execution_inputs,
-    _normalize_optional_column_name,
-    prepare_daily_backtest_panel,
-)
+from alphaforge.backtest.costs import attach_borrow_cost_fields
+from alphaforge.backtest.engine import prepare_daily_backtest_panel
+from alphaforge.backtest.positions import classify_trade_side
 from alphaforge.backtest.settlements import SETTLEMENT_FIELDS, carry_execution_rates
-from alphaforge.common.validation import (
-    normalize_non_negative_float as _common_non_negative_float,
+from alphaforge.backtest.validation import (
+    BacktestError,
+    check_execution_inputs,
+    normalize_non_negative_float,
+    normalize_optional_column_name,
 )
 
 _INVENTORY_SUMMARY_COLUMNS = [
@@ -61,7 +60,7 @@ def build_position_ledger(
     and clears the predecessor after its terminal return.
     The ledger does not model share counts, fill prices or intraday execution.
     """
-    min_position_weight = _normalize_non_negative_float(
+    min_position_weight = normalize_non_negative_float(
         min_position_weight,
         parameter_name="min_position_weight",
     )
@@ -88,13 +87,13 @@ def build_position_ledger(
         turnover_budget=turnover_budget,
         turnover_budget_frequency=turnover_budget_frequency,
     )
-    borrow_fee_bps_column = _normalize_optional_column_name(
+    borrow_fee_bps_column = normalize_optional_column_name(
         borrow_fee_bps_column, parameter_name="borrow_fee_bps_column",
     )
-    _check_execution_inputs(frame, weight_column.strip(), borrow_fee_bps_column=borrow_fee_bps_column)
+    check_execution_inputs(frame, weight_column.strip(), borrow_fee_bps_column=borrow_fee_bps_column)
     if settlements is not None:
         carry_execution_rates(panel, borrow_fee_bps_column)
-    panel = _attach_borrow_cost_fields(
+    panel = attach_borrow_cost_fields(
         panel,
         borrow_fee_bps_column=borrow_fee_bps_column,
         source="position ledger input",
@@ -194,7 +193,7 @@ def label_position_rows(rows: pd.DataFrame) -> pd.DataFrame:
             "target_effective_weight_gap_abs": "target_position_gap_abs",
         }
     )
-    ledger["trade_side"] = _classify_trade_side(ledger["trade_weight"])
+    ledger["trade_side"] = classify_trade_side(ledger["trade_weight"])
     ledger["position_side"] = _classify_position_side(ledger["ending_weight"])
     return ledger
 
@@ -266,23 +265,6 @@ def summarize_inventory_path(backtest: pd.DataFrame) -> pd.Series:
             "peak_target_effective_weight_gap": float(target_gap.max()),
         }
     )
-
-
-def _normalize_non_negative_float(value: float, *, parameter_name: str) -> float:
-    """Validate non-negative float parameters."""
-    return _common_non_negative_float(
-        value,
-        parameter_name=parameter_name,
-        error_factory=BacktestError,
-    )
-
-
-def _classify_trade_side(trade_weight: pd.Series) -> pd.Series:
-    """Classify signed weight trades into simple side labels."""
-    side = pd.Series("hold", index=trade_weight.index, dtype="object")
-    side.loc[trade_weight.gt(0.0)] = "buy"
-    side.loc[trade_weight.lt(0.0)] = "sell"
-    return side
 
 
 def _classify_position_side(weight: pd.Series) -> pd.Series:

@@ -9,15 +9,14 @@ from pathlib import Path
 
 import pandas as pd
 
-from alphaforge.cli import momentum_holdout, momentum_inference
-from alphaforge.cli.artifacts import parse_artifact_json, write_artifact_bundle
-from alphaforge.cli.errors import WorkflowError
-from alphaforge.cli.pipeline import ExperimentInputs, load_experiment_inputs
-from alphaforge.cli.research_metadata import build_artifact_research_context
 from alphaforge.common.config import parse_pipeline_config
 from alphaforge.common.csv_io import read_csv_round_trip
-from alphaforge.common.errors import AlphaForgeError
+from alphaforge.common.errors import AlphaForgeError, WorkflowError
 from alphaforge.data import load_memberships
+from alphaforge.experiments.artifacts import parse_artifact_json, write_artifact_bundle
+from alphaforge.research import momentum_holdout, momentum_inference
+from alphaforge.research.metadata import build_artifact_research_context
+from alphaforge.research.pipeline import ExperimentInputs, load_experiment_inputs
 
 if __package__:
     from . import study_momentum_inference as earlier

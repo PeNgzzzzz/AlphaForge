@@ -4,10 +4,9 @@ from __future__ import annotations
 
 import pandas as pd
 
-from alphaforge.backtest.engine import BacktestError, prepare_daily_backtest_panel
-from alphaforge.common.validation import (
-    normalize_non_negative_float as _common_non_negative_float,
-)
+from alphaforge.backtest.engine import prepare_daily_backtest_panel
+from alphaforge.backtest.positions import classify_trade_side
+from alphaforge.backtest.validation import normalize_non_negative_float
 
 
 def generate_target_weight_orders(
@@ -42,7 +41,7 @@ def generate_target_weight_orders(
     With exit terms, the last quoted trade can appear on a settlement
     interval. Delivery creates no order. Cancellations are in the ledger.
     """
-    min_order_weight = _normalize_non_negative_float(
+    min_order_weight = normalize_non_negative_float(
         min_order_weight,
         parameter_name="min_order_weight",
     )
@@ -141,10 +140,10 @@ def generate_target_weight_orders(
             ),
         }
     )
-    orders["desired_order_side"] = _classify_order_side(
+    orders["desired_order_side"] = classify_trade_side(
         orders["desired_order_weight"]
     )
-    orders["executed_order_side"] = _classify_order_side(
+    orders["executed_order_side"] = classify_trade_side(
         orders["executed_order_weight"]
     )
 
@@ -158,20 +157,3 @@ def generate_target_weight_orders(
         .sort_values(["date", "symbol"], kind="mergesort")
         .reset_index(drop=True)
     )
-
-
-def _normalize_non_negative_float(value: float, *, parameter_name: str) -> float:
-    """Validate non-negative float parameters."""
-    return _common_non_negative_float(
-        value,
-        parameter_name=parameter_name,
-        error_factory=BacktestError,
-    )
-
-
-def _classify_order_side(order_weight: pd.Series) -> pd.Series:
-    """Classify signed target-weight deltas into simple side labels."""
-    side = pd.Series("hold", index=order_weight.index, dtype="object")
-    side.loc[order_weight.gt(0.0)] = "buy"
-    side.loc[order_weight.lt(0.0)] = "sell"
-    return side

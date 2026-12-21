@@ -5,7 +5,7 @@ from __future__ import annotations
 import pandas as pd
 
 from alphaforge.analytics import cap_source_check as checks
-from alphaforge.cli.errors import WorkflowError
+from alphaforge.common.errors import WorkflowError
 from alphaforge.common.csv_io import read_csv_round_trip
 from alphaforge.data import cap_source_events as events
 

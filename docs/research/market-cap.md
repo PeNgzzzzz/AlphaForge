@@ -300,7 +300,7 @@ comparison, even though the two shared-path signals remain observable.
 
 The 20d check for X refers to a target. It records no fill. The TGI
 balance is economically negligible. The engine's nonzero check is exact.
-I retained the original guard for both. The [audit](../../src/alphaforge/cli/cap_training.py)
+I retained the original guard for both. The [audit](../../src/alphaforge/research/cap_training.py)
 replays the prefix to verify each exposure, requires the gap to be
 terminal and propagates unrelated errors. No forced liquidation, settlement
 proxy, tolerance change or shortened candidate list is used. The output
@@ -484,10 +484,10 @@ stay outside Git.
   length. `paired_blocks.csv` includes 20 and 60 sessions as sensitivity checks.
 - `results.csv` keeps three separate 544-test families. Read
   `rolling_source` with `index_name`. All full-period rolling series in
-  this run [carry over](../../src/alphaforge/cli/momentum_cap.py) the S&P 500
+  this run [carry over](../../src/alphaforge/research/momentum_cap.py) the S&P 500
   lookback and rank each group's own stocks. CSV spreads are decimal
   returns, before trading costs.
-- [Local training](../../src/alphaforge/cli/cap_training.py) hits missing
+- [Local training](../../src/alphaforge/research/cap_training.py) hits missing
   prices at the exits of X and TGI. Only 13 of 32 MidCap folds and 17
   SmallCap folds have full local comparisons. `local_decisions.csv`
   and `candidates.csv` retain those prefixes. `training_audit.csv`

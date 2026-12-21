@@ -13,11 +13,11 @@ import pytest
 
 from alphaforge.analytics import cap_replication as analysis
 from alphaforge.analytics import universe_controls
-from alphaforge.cli import cap_replication as annual
-from alphaforge.cli.errors import WorkflowError
-from alphaforge.cli.momentum_inference import draw_starts
 from alphaforge.common.csv_io import read_csv_round_trip
+from alphaforge.common.errors import WorkflowError
 from alphaforge.data.market_data import validate_traded_closes
+from alphaforge.research import cap_replication as annual
+from alphaforge.research.momentum_inference import draw_starts
 
 
 @pytest.fixture(scope="module")
@@ -268,7 +268,17 @@ def test_both_years_from_cash_through_paired_inference_and_publication(runner, m
     assert {path.stem for path in destination.glob("*.csv")} == set(tables)
     assert (destination / "cap_replication.png").read_bytes().startswith(b"\x89PNG")
     assert "Formal replication unavailable" in (destination / "report.txt").read_text()
-    assert json.loads((destination / "metadata.json").read_bytes())["replay_reference"] == reference
+    metadata = json.loads((destination / "metadata.json").read_bytes())
+    assert metadata["replay_reference"] == reference
+    hashes = metadata["module_sha256"]
+    assert not any(name.startswith("alphaforge.cli.") for name in hashes)
+    for name in (
+        "research.training", "research.walk_forward", "research.out_of_sample", "research.settled_training",
+        "backtest.constraints", "backtest.costs", "backtest.engine", "backtest.positions",
+        "backtest.schedule", "backtest.settlements", "backtest.validation",
+    ):
+        source = Path("src/alphaforge", *name.split(".")).with_suffix(".py")
+        assert hashes[f"alphaforge.{name}"] == hashlib.sha256(source.read_bytes()).hexdigest()
 
 
 def test_identical_source_cases_reproduce_the_complete_parent_family(runner, monkeypatch):

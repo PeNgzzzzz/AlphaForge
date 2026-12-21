@@ -200,7 +200,7 @@ decisions and three daily paths against the [saved hashes](../../configs/studies
 Any mismatch stops publication. The alternative executions never feed
 back into training.
 
-The [replay](../../src/alphaforge/cli/walk_forward_gap.py) crosses five portfolios
+The [replay](../../src/alphaforge/research/walk_forward_gap.py) crosses five portfolios
 with two out-of-sample budget settings. `pool_equal` holds the eligible pool
 at equal target weights. `fixed_equal` and `fixed_score` target the two
 highest-ranked stocks using the fixed 20-day lookback. `rolling_equal` and

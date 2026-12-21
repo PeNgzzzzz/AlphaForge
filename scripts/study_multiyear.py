@@ -9,15 +9,14 @@ import tomllib
 
 import pandas as pd
 
-from alphaforge.cli.artifacts import parse_artifact_json, write_artifact_bundle
-from alphaforge.cli.errors import WorkflowError
-from alphaforge.cli.pipeline import ExperimentInputs, load_experiment_inputs
-from alphaforge.cli.research_metadata import build_artifact_research_context
-from alphaforge.cli.walk_forward_baselines import WalkForwardBaselines, run_walk_forward_baselines
 from alphaforge.common.config import parse_pipeline_config
-from alphaforge.common.errors import AlphaForgeError
+from alphaforge.common.errors import AlphaForgeError, WorkflowError
 from alphaforge.data import load_memberships
 from alphaforge.data.total_return_panel import prepare_total_return_panel
+from alphaforge.experiments.artifacts import parse_artifact_json, write_artifact_bundle
+from alphaforge.research.metadata import build_artifact_research_context
+from alphaforge.research.pipeline import ExperimentInputs, load_experiment_inputs
+from alphaforge.research.walk_forward_baselines import WalkForwardBaselines, run_walk_forward_baselines
 
 ROOT = Path(__file__).resolve().parents[1]
 CONFIG = ROOT / "configs/studies/djia_walk_forward.toml"

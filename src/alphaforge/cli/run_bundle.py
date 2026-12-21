@@ -9,16 +9,16 @@ import re
 from tempfile import TemporaryDirectory
 from typing import Any
 
-from alphaforge.cli.artifacts import parse_artifact_json, publish_imported_run
 from alphaforge.cli.bundle_archive import read_bundle_zip, write_bundle_zip
-from alphaforge.cli.dependency_lock import LOCK_FILE, read_dependency_lock
-from alphaforge.cli.errors import WorkflowError
 from alphaforge.cli.experiment_snapshot import check_archive_destination, snapshot_context
-from alphaforge.cli.pipeline import active_input_roles
-from alphaforge.cli.research_metadata import restore_config_snapshot
 from alphaforge.cli.source_snapshot import SOURCE_DIR, check_source_snapshot
 from alphaforge.cli.verification_tables import WALK_FORWARD_TABLES
 from alphaforge.cli.verify_run import load_saved_run, verify_run
+from alphaforge.common.errors import WorkflowError
+from alphaforge.experiments.artifacts import parse_artifact_json, publish_imported_run
+from alphaforge.experiments.dependency_lock import LOCK_FILE, read_dependency_lock
+from alphaforge.research.metadata import restore_config_snapshot
+from alphaforge.research.pipeline import active_input_roles
 
 
 def _check_identity(saved: dict[str, Any]) -> None:

@@ -39,7 +39,7 @@ input copies and exact package versions.
 The workflow checks input file state before loading and after hashing and
 stops on a detected change. It reuses the prepared dataset for evaluation
 and metadata. Python callers should pass the same `inputs` from
-`alphaforge.cli.pipeline.load_experiment_inputs(config)` to both the runner
+`alphaforge.research.load_experiment_inputs(config)` to both the runner
 and the artifact metadata builder. Building metadata from results alone
 leaves their versions unverified.
 
@@ -283,6 +283,13 @@ verification rules.
 | `verified` | 0 | The configuration, fingerprints, any archived inputs, sources and package pins, summaries and applicable tables all match. |
 | `mismatch` | 1 | At least one known difference, including a changed version or a missing declared file. See `results_status` to tell whether the numbers still match. |
 | `unverified` | 1 | Evidence is incomplete with no known mismatch. Examples include an absent runtime manifest or a ledger never exported by an older run. |
+
+Moving training from the CLI to `alphaforge.research` changes the source
+manifest even when all eight walk-forward tables match. An earlier archive
+can therefore report `mismatch` with `results_status: matched`. Check the
+changed file list in `fingerprints.code`. If that trusted run includes a
+source snapshot, `--use-snapshot-source` replays the original implementation
+and still checks the runtime and inputs. Keep the original manifest intact.
 
 Invalid metadata, conflicting index entries and unavailable inputs stop the
 command with an error. A bare `--output` CSV lacks the settings for replay.

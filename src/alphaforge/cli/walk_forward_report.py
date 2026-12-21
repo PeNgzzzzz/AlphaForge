@@ -23,10 +23,8 @@ from alphaforge.analytics.walk_forward import (
     BENCHMARK_METRICS,
     summarize_walk_forward_benchmark,
 )
-from alphaforge.cli.errors import WorkflowError
-from alphaforge.cli.validation import normalize_positive_int
-from alphaforge.cli.walk_forward_exports import OOS_BENCHMARK_COLUMNS, attach_oos_benchmark
 from alphaforge.common.csv_io import read_csv_round_trip
+from alphaforge.common.errors import WorkflowError
 from alphaforge.common.validation import (
     normalize_finite_float,
     normalize_non_empty_string,
@@ -34,6 +32,8 @@ from alphaforge.common.validation import (
     parse_numeric_series,
     require_columns,
 )
+from alphaforge.research.out_of_sample import OOS_BENCHMARK_COLUMNS, attach_oos_benchmark
+from alphaforge.research.validation import normalize_positive_int
 
 
 @dataclass(frozen=True)

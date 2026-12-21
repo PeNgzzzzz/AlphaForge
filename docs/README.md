@@ -11,6 +11,7 @@ offline after installation. Run commands from the repository root.
 | --- | --- |
 | Can I explore the saved results without installing Python? | [Open the demo](https://pengzzzzz.github.io/AlphaForge/) · [Check the data behind it](demo.md) |
 | Which window paid for the AAPL buy? | [Check the decision, return date and fees](aapl.md#tracing-a-trade-across-folds) |
+| How do I reuse the same training decisions in Python? | [Select candidates and replay the portfolio](architecture.md#follow-a-run-in-python) |
 | What can the strategy know at each close? | [Timing, execution and portfolio drift](backtesting.md) |
 | Why did a parameter change produce no trades? | [Read the walk-forward report](walk-forward.md#check-parameter-stability) |
 | What changed when I reran an experiment? | [Inspect the verification report](verification.md#replaying-a-saved-experiment) |

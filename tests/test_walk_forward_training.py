@@ -9,23 +9,21 @@ import pandas as pd
 import pytest
 
 from alphaforge.backtest import BacktestError
-from alphaforge.cli import walk_forward as wf
-from alphaforge.cli.errors import WorkflowError
-from alphaforge.cli.pipeline import load_experiment_inputs
-from alphaforge.common import AlphaForgeConfig, load_pipeline_config
+from alphaforge.common import AlphaForgeConfig, WorkflowError, load_pipeline_config
+from alphaforge.research import load_experiment_inputs, training, walk_forward as wf
 
 
 def _record_training_dates(monkeypatch: pytest.MonkeyPatch) -> list[list[pd.Timestamp]]:
     """The summary API runs a single panel for OOS and no fixed-candidate replays."""
     calls = []
-    replay = wf.run_backtest_with_config
+    replay = training.run_backtest_with_config
 
     def record(frame, *, config, return_panel=False):
         if not return_panel:
             calls.append(sorted(frame["date"].unique().tolist()))
         return replay(frame, config=config, return_panel=return_panel)
 
-    monkeypatch.setattr(wf, "run_backtest_with_config", record)
+    monkeypatch.setattr(training, "run_backtest_with_config", record)
     return calls
 
 
@@ -43,7 +41,7 @@ def test_each_full_history_candidate_runs_once_to_the_last_training_close(
         assert calls == [dates] * 3
 
 
-@pytest.mark.parametrize("timing, warmup", [("close", 2), ("next_close", 3)])
+@pytest.mark.parametrize("timing, warmup", [("close", 2), ("next_close", 3), (" close ", 2)])
 def test_bounded_history_keeps_each_original_warmup(
     monkeypatch: pytest.MonkeyPatch, timing: str, warmup: int,
 ) -> None:
@@ -55,6 +53,15 @@ def test_bounded_history_keeps_each_original_warmup(
     )
     dates = pd.bdate_range("2024-01-02", periods=10).tolist()
     assert calls == [dates[max(0, start - warmup):start + 4] for start in (0, 2, 4)]
+
+
+def test_programmatic_timing_validation_stays_with_the_daily_engine() -> None:
+    config = load_pipeline_config("configs/momentum_example.toml")
+    config = replace(config, backtest=replace(config.backtest, fill_timing="unsupported"))
+    with pytest.raises(BacktestError, match="fill_timing must be one of"):
+        wf.run_walk_forward_parameter_selection(
+            config, parameter_name="lookback", values=[2], train_periods=4, test_periods=2,
+        )
 
 
 def test_missing_held_quote_in_a_later_window_still_stops_training(tmp_path: Path) -> None:
@@ -168,7 +175,7 @@ def test_shared_training_matches_independent_replays_exactly(
     )
     actual = wf.run_walk_forward_with_details(config, **options)
     # Exercise the original standalone evaluator once per fold and parameter.
-    monkeypatch.setattr(wf, "_shared_training_paths", lambda *_: {})
+    monkeypatch.setattr(training, "_shared_training_paths", lambda *_: {})
     reference = wf.run_walk_forward_with_details(config, **options)
     pd.testing.assert_frame_equal(inputs.dataset, original_dataset, check_exact=True)
     pd.testing.assert_series_equal(actual.overall_summary, reference.overall_summary, check_exact=True)

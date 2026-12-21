@@ -229,7 +229,7 @@ failures on pandas 2.3.3 and all three on pandas 3.0.2. Each raised a
 | Trigger | pandas 2.3.3 | pandas 3.0.2 | Change |
 | --- | ---: | ---: | --- |
 | Day offsets in tests | 28 | 0 | Specify days explicitly with `unit="D"` |
-| An idle portfolio in a [walk-forward ledger](../src/alphaforge/cli/walk_forward_baselines.py) | 1 | 0 | Keep both dates as index levels during concatenation and restore the original column order |
+| An idle portfolio in a [walk-forward ledger](../src/alphaforge/research/walk_forward_baselines.py) | 1 | 0 | Keep both dates as index levels during concatenation and restore the original column order |
 | Mixed timestamp precision in [quote data](../src/alphaforge/data/cap_prices.py) | 0 | 1 | Validate all three sets of session dates, then combine quotes by symbol and session |
 | Missing dates in the [synthetic coverage table](../tests/test_study_cap_momentum.py) | 2 | 2 | Build coverage from the anchor's actual fixture membership and calendar |
 

@@ -6,7 +6,7 @@ from dataclasses import replace
 
 import pandas as pd
 
-from alphaforge.cli.errors import WorkflowError
+from alphaforge.common.errors import WorkflowError
 from alphaforge.data import cap_payments, cap_returns, cap_source_check
 
 if __package__:

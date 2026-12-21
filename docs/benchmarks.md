@@ -6,12 +6,18 @@
 
 ## Daily execution
 
+These measurements describe the [daily engine optimization](https://github.com/PeNgzzzzz/AlphaForge/pull/131).
+The current [workflow layout](architecture.md#where-each-calculation-lives)
+separates session state, limits and costs. The benchmark below still compares
+the daily totals and per-symbol outputs of both source trees.
+
 The [daily engine](../src/alphaforge/backtest/engine.py) used to scan all
 rows for each date, then write each execution field through a separate
 masked assignment. On a 500-symbol, 504-session panel, finding each day's
 rows required 504 scans of a 252,000-row date column.
 
-The engine now groups row positions once and assigns each symbol an integer
+The [position loop](../src/alphaforge/backtest/positions.py) groups row
+positions once and assigns each symbol an integer
 index. It still processes dates in order. Within a date, NumPy arrays track
 drifted positions, pending targets and remaining installments. Completed
 columns go back to the original row positions. The borrow-cost step shares
@@ -156,7 +162,7 @@ start their test paths independently of the training positions.
 
 ### Measurements
 
-The two source trees shared the same correctness
+At the time of this benchmark, the two source trees shared the same correctness
 fixes and differed only in `cli/walk_forward.py`. Each trial ran in a fresh
 process on macOS arm64 with Python 3.14.4, pandas 3.0.2 and NumPy 2.4.4.
 After one warm-up pair per case, five pairs ran sequentially, alternating
@@ -228,7 +234,11 @@ PYTHONHASHSEED=0 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 \
 The [script](../scripts/benchmark_walk_forward.py) defaults to the independent
 per-window evaluator in the current checkout. To compare source trees as
 in these measurements, add `--baseline-src /path/to/pre-change/src`.
-The reference driver matches `76cdeab:src/alphaforge/cli/walk_forward.py`.
-Keep the rest of the package identical. The JSON records individual
-samples, environment, input hashes and both driver hashes. For a shorter
-check, use `--case us --repeats 1`.
+The historical reference driver matches `76cdeab:src/alphaforge/cli/walk_forward.py`.
+The current driver calls [training](../src/alphaforge/research/training.py)
+and [out-of-sample replay](../src/alphaforge/research/out_of_sample.py)
+separately. The script measures training in the module that performs it,
+including when loading a trusted archive with the older layout. It records
+both driver hashes and the supporting workflow and backtest module hashes.
+Use the default reference to isolate training reuse within the current
+checkout. For a shorter check, use `--case us --repeats 1`.

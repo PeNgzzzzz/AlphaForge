@@ -11,7 +11,7 @@ from zipfile import ZipFile
 
 import pandas as pd
 
-from alphaforge.cli.errors import WorkflowError
+from alphaforge.common.errors import WorkflowError
 from alphaforge.common.csv_io import read_csv_round_trip
 
 if __package__:

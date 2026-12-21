@@ -9,13 +9,12 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from alphaforge.cli.breadth_targets import prepare_breadth
-from alphaforge.cli.errors import WorkflowError
-from alphaforge.cli.momentum_diagnostics import MomentumDiagnostics, run_momentum_diagnostics
-from alphaforge.cli.momentum_panel import prepare_panel
-from alphaforge.cli.pipeline import ExperimentInputs, load_experiment_inputs
-from alphaforge.cli.walk_forward import run_walk_forward_with_details
 from alphaforge.common.csv_io import read_csv_round_trip
+from alphaforge.common.errors import WorkflowError
+from alphaforge.research import ExperimentInputs, load_experiment_inputs, run_walk_forward_with_details
+from alphaforge.research.breadth_targets import prepare_breadth
+from alphaforge.research.momentum_diagnostics import MomentumDiagnostics, run_momentum_diagnostics
+from alphaforge.research.momentum_panel import prepare_panel
 
 ROOT = Path(__file__).resolve().parents[1]
 DATES = pd.bdate_range("2023-11-21", periods=66)
@@ -197,9 +196,9 @@ def test_rolling_decay_uses_original_scores_and_lookback_across_folds(
 def test_study_rejects_drift_before_measuring_outcomes(
     inputs: ExperimentInputs, result: MomentumDiagnostics, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from alphaforge.cli import momentum_diagnostics as workflow
+    from alphaforge.research import momentum_diagnostics as workflow
 
-    monkeypatch.setattr(workflow, "_responses", lambda *_: pytest.fail("Evaluated outcomes too early"))
+    monkeypatch.setattr(workflow, "compute_responses", lambda *_: pytest.fail("Evaluated outcomes too early"))
     for field, message in [("decisions_sha256", "winners"), ("weekly_ranks_sha256", "Weekly ranks")]:
         with pytest.raises(WorkflowError, match=message):
             run_momentum_diagnostics(inputs, STUDY, PROTOCOL, reference={**result.checks, field: "wrong"})

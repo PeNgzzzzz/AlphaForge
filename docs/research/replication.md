@@ -413,7 +413,7 @@ just because the sample ended.
 import numpy as np
 import pandas as pd
 from scripts import study_cap_replication as study
-from alphaforge.cli.pipeline import run_backtest_with_config
+from alphaforge.research.pipeline import run_backtest_with_config
 from alphaforge.common.config import parse_pipeline_config
 
 plan = study.load_plan()

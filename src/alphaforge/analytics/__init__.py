@@ -40,28 +40,6 @@ from alphaforge.analytics.walk_forward import (
     format_walk_forward_report,
     validate_walk_forward_results,
 )
-from alphaforge.analytics.visualization import (
-    save_compare_summary_chart,
-    VisualizationError,
-    save_coverage_summary_chart,
-    save_coverage_timeseries_chart,
-    save_drawdown_chart,
-    save_exposure_turnover_chart,
-    save_grouped_coverage_summary_chart,
-    save_grouped_coverage_timeseries_chart,
-    save_grouped_ic_summary_chart,
-    save_grouped_ic_timeseries_chart,
-    save_ic_cumulative_chart,
-    save_ic_decay_chart,
-    save_ic_series_chart,
-    save_nav_overview_chart,
-    save_quantile_cumulative_chart,
-    save_quantile_bucket_chart,
-    save_quantile_spread_chart,
-    save_rolling_benchmark_risk_chart,
-    save_walk_forward_comparison_chart,
-    save_walk_forward_oos_chart,
-)
 
 __all__ = [
     "AnalyticsError",
@@ -120,3 +98,16 @@ __all__ = [
     "validate_parameter_sweep_results",
     "validate_walk_forward_results",
 ]
+
+
+def __getattr__(name: str):
+    """Defer chart imports so numerical workflows leave the plotting backend alone."""
+    if name not in __all__:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    from alphaforge.analytics import visualization
+
+    return getattr(visualization, name)
+
+
+def __dir__() -> list[str]:
+    return sorted(set(globals()) | set(__all__))

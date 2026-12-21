@@ -7,8 +7,8 @@ import re
 from shutil import copyfile
 from typing import Any
 
-from alphaforge.cli import experiment_fingerprints as fingerprints
-from alphaforge.cli.errors import WorkflowError
+from alphaforge.experiments import fingerprints
+from alphaforge.common.errors import WorkflowError
 
 SOURCE_DIR = "source/alphaforge"
 

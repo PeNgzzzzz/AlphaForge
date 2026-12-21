@@ -10,8 +10,8 @@ import numpy as np
 import pandas as pd
 
 from alphaforge.analytics import vacancy_ranks
-from alphaforge.cli.artifacts import parse_artifact_json, write_artifact_bundle
-from alphaforge.cli.errors import WorkflowError
+from alphaforge.experiments.artifacts import parse_artifact_json, write_artifact_bundle
+from alphaforge.common.errors import WorkflowError
 from alphaforge.common.csv_io import read_csv_round_trip
 from alphaforge.common.errors import AlphaForgeError
 
