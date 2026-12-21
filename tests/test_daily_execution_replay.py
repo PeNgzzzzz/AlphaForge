@@ -7,6 +7,7 @@ import pandas as pd
 import pytest
 
 from alphaforge.backtest import BacktestError, prepare_daily_backtest_panel, run_daily_backtest
+from scripts.benchmark_daily_backtest import _assert_exact
 
 
 def _quotes(symbol: str, weights: list[float]) -> pd.DataFrame:
@@ -15,6 +16,53 @@ def _quotes(symbol: str, weights: list[float]) -> pd.DataFrame:
         "open": 8.0, "high": 8.0, "low": 8.0, "close": 8.0, "raw_close": 8.0,
         "volume": 1000.0, "portfolio_weight": weights,
     })
+
+
+def test_terminal_return_keeps_the_original_reduction_order_for_drift() -> None:
+    """Sorting the appended A row back ahead of B and C changes the next opening weight."""
+    dates = pd.bdate_range("2024-01-25", periods=3)
+    frame = pd.DataFrame({
+        "date": dates.take([0, 0, 0, 1, 1, 2, 2]),
+        "symbol": ["A", "B", "C", "B", "C", "B", "C"],
+        "close": [100.0, 100.0, 100.0, 55.0, 80.0, 55.0, 80.0],
+        "portfolio_weight": [0.5, 0.125, 0.375, 0.0, 0.0, 0.0, 0.0],
+    })
+    exits = pd.DataFrame([{
+        "symbol": "A", "first_unquoted": dates[1], "cash": 60.0, "shares": 0.0, "successor": None,
+    }])
+    panel = prepare_daily_backtest_panel(
+        frame.assign(raw_close=frame.close), settlements=exits, close_only=True,
+    )
+    cash = 0.5 * (60 / 100 - 1)
+    first = 0.125 * (55 / 100 - 1)
+    second = 0.375 * (80 / 100 - 1)
+    growth = 1 + (first + second + cash)
+    assert growth != 1 + (cash + first + second)
+    holding = panel.loc[panel.symbol.eq("B")]
+    assert holding.post_return_weight.iloc[1] == 0.125 * (0.55 / growth)
+    assert holding.previous_effective_weight.iloc[2] == holding.post_return_weight.iloc[1]
+
+
+def test_flat_short_reopens_at_positive_zero_without_rewriting_the_mark() -> None:
+    # A sufficiently small positive close rounds the asset return to -1.
+    # Signed zero compares equal in pandas but has a different CSV spelling.
+    frame = _quotes("SHORT", [-0.5, 0.0, 0.0]).drop(columns=["open", "high", "low", "volume"])
+    frame["close"] = frame["raw_close"] = [10.0, 1e-16, 1e-16]
+    panel = prepare_daily_backtest_panel(frame, close_only=True)
+    assert panel.asset_return.iloc[1] == -1.0
+    assert panel.post_return_weight.iloc[1] == panel.previous_effective_weight.iloc[2] == 0.0
+    assert np.signbit(panel.post_return_weight.iloc[1])
+    assert not np.signbit(panel.previous_effective_weight.iloc[2])
+
+
+@pytest.mark.parametrize("changed", [-0.0, np.nextafter(0.0, 1.0)])
+def test_benchmark_rejects_signed_zero_and_one_step_differences(changed: float) -> None:
+    expected = pd.DataFrame({"weight": [np.nan, 0.0]})
+    actual = expected.copy()
+    _assert_exact(expected, actual, "panel")
+    actual.at[1, "weight"] = changed
+    with pytest.raises(AssertionError):
+        _assert_exact(expected, actual, "panel")
 
 
 def test_same_day_exits_merge_after_fills_and_cancel_only_their_own_plans() -> None:

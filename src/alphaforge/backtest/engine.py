@@ -633,7 +633,10 @@ def _execute_sessions(
             )
             for event in deliveries[date]:
                 quotes.retired[quotes.codes[event.row]] = True
-        held[symbols] = trace.closing[rows]
+        # Only nonzero positions carry. Keep a signed zero on the closing
+        # mark, but reopen a flat symbol at +0.0 as in an empty portfolio.
+        marked = trace.closing[rows]
+        held[symbols] = np.where(marked != 0.0, marked, 0.0)
 
     trace.attach(panel, targets, base_rebalance, active_bucket, rebalance, execution_horizon_periods)
 

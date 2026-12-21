@@ -75,6 +75,19 @@ def _trial(source: Path, case: str) -> tuple[dict, pd.DataFrame, pd.DataFrame]:
     return sample, daily, panel
 
 
+def _assert_exact(expected: pd.DataFrame, actual: pd.DataFrame, name: str) -> None:
+    pd.testing.assert_frame_equal(
+        expected, actual, check_exact=True, check_index_type=True, check_column_type=True, obj=name,
+    )
+    # Pandas treats signed zeros as equal. CSV exports distinguish them.
+    for column, dtype in expected.dtypes.items():
+        if pd.api.types.is_float_dtype(dtype):
+            left = expected[column].to_numpy(dtype=float, na_value=np.nan)
+            right = actual[column].to_numpy(dtype=float, na_value=np.nan)
+            if ((left == 0.0) & (np.signbit(left) != np.signbit(right))).any():
+                raise AssertionError(f"{name}.{column} differs in the sign of a zero")
+
+
 def _benchmark(case: str, sources: dict[str, Path], repeats: int) -> dict:
     samples = []
     modes = ("reference", "optimized")
@@ -85,8 +98,8 @@ def _benchmark(case: str, sources: dict[str, Path], repeats: int) -> dict:
                 sample, daily, panel = pool.apply(_trial, (sources[mode], case))
                 if iteration == 0 and mode == "reference":
                     expected_daily, expected_panel = daily, panel
-                pd.testing.assert_frame_equal(expected_daily, daily, check_exact=True, obj="daily")
-                pd.testing.assert_frame_equal(expected_panel, panel, check_exact=True, obj="panel")
+                _assert_exact(expected_daily, daily, "daily")
+                _assert_exact(expected_panel, panel, "panel")
                 if iteration:
                     samples.append({"mode": mode, **sample})
                 print(case, iteration or "warmup", mode, json.dumps(sample), flush=True)
