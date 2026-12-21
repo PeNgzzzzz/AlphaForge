@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'none'">
+  <meta name="description" content="Compare a US equity momentum backtest with SPY, follow a rebalance across test windows and examine the evidence on historical Dow stocks.">
+  <meta name="theme-color" content="#171719">
+  <title>Walk-forward backtest · AlphaForge</title>
+  <link rel="icon" href="./mark.svg" type="image/svg+xml">
+  <link rel="preload" href="./public-sans.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <a class="skip" href="#content">Skip to report</a>
+  <header>
+    <div class="frame mast">
+      <a class="brand" href="#backtest"><img src="./mark.svg" alt="" width="32" height="30">AlphaForge</a>
+      <nav aria-label="Reports">
+        <a href="#backtest" aria-current="page">Backtest</a>
+        <a href="#trades">Trade explorer</a>
+        <a href="#research">Research</a>
+      </nav>
+      <a class="repository" href="https://github.com/PeNgzzzzz/AlphaForge">GitHub
+        <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M6 18 18 6M6 6h12v12"/>
+        </svg>
+      </a>
+    </div>
+  </header>
+  <main class="frame" id="content" tabindex="-1">
+    <h1>Walk-forward backtest</h1>
+    <p role="status" id="loading">Loading the saved results…</p>
+    <noscript>Enable JavaScript to inspect the ledger, or <a href="https://github.com/PeNgzzzzz/AlphaForge/blob/main/RESULTS.md">read the results on GitHub</a>.</noscript>
+  </main>
+  <footer class="frame">
+    <span>Historical simulation · No live orders</span>
+    <a href="https://github.com/PeNgzzzzz/AlphaForge#quick-start">Reproduce the run ↗</a>
+    <a href="https://github.com/PeNgzzzzz/AlphaForge/blob/main/RESULTS.md">Study notes ↗</a>
+  </footer>
+</body>
+</html>
