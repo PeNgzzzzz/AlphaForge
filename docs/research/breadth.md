@@ -231,7 +231,7 @@ Alternatively add `--prices artifacts/multiyear_inputs/prices.parquet` to
 verify the original price slice. The [runner](../../scripts/study_breadth.py)
 accepts no overrides for the seed, number of draws or portfolio sizes.
 
-1. [Train once](../../src/alphaforge/cli/breadth_targets.py) under the original
+1. [Train once](../../src/alphaforge/research/breadth_targets.py) under the original
    score weights, monthly budget and top-two rule. Reuse the same 167 winners
    and the fixed 20-day reference. Change only the out-of-sample targets.
 2. For each size, compare equal-weight momentum with random names at the
@@ -244,7 +244,7 @@ accepts no overrides for the seed, number of draws or portfolio sizes.
 4. [Replay each book](../../src/alphaforge/backtest/breadth.py) from cash with
    `next_close`, weekly trading, three-session plans, the original daily
    and monthly turnover limits and 3 bp per unit of realized turnover.
-   The [workflow](../../src/alphaforge/cli/walk_forward_breadth.py) checks five
+   The [workflow](../../src/alphaforge/research/walk_forward_breadth.py) checks five
    original paths and two random examples against the regular daily engine.
 5. [Compare compounded net returns](../../src/alphaforge/analytics/breadth.py),
    volatility, drawdown and realized concentration. The random distributions

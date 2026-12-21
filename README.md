@@ -87,7 +87,7 @@ flowchart LR
   fingerprints. A replay reports numerical agreement separately from
   changes to those fingerprints.
 
-[Follow the code](docs/architecture.md) · [Read the timing rules](docs/backtesting.md) · [Replay a saved run](docs/reproducibility.md)
+[Run the Python API](docs/architecture.md#follow-a-run-in-python) · [Read the timing rules](docs/backtesting.md) · [Replay a saved run](docs/reproducibility.md)
 
 ## Backtest performance
 

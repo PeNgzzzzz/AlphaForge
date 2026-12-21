@@ -64,7 +64,8 @@ for total cost. Subtract it once to obtain `net_return`. See the
 [worked example](backtesting.md#daily-walk-forward-reconciliation).
 
 Python callers can import `run_walk_forward_with_details` from
-`alphaforge.cli.walk_forward`. It accepts the same arguments as
+`alphaforge.research`. The previous `alphaforge.cli.walk_forward` import
+resolves to the same function. It accepts the same arguments as
 `run_walk_forward_parameter_selection` and returns a `WalkForwardResult` with
 `fold_results`, `overall_summary`, `oos_daily`, `oos_positions` and `oos_trades`.
 The `oos_attribution` and `oos_cost_sensitivity` properties compute per-symbol
@@ -80,6 +81,26 @@ even when the CSV rows have been rearranged.
 Set `include_stability=False` to skip the extra portfolio replays and get
 `stability=None`. The two-value summary API, terminal-only mode and
 `--output` already skip these replays.
+
+### Reuse training decisions
+
+The [Python example](architecture.md#follow-a-run-in-python) shows how
+`prepare_walk_forward`, `select_walk_forward_candidates` and
+`evaluate_selected_path` fit together. A training selection keeps its
+original dates, candidates and training evidence. The test path gets a
+fresh portfolio and a copy of the fold summaries for each evaluation.
+
+For studies that only need the ranking dates, `build_decision_calendar`
+maps each test session to the preceding close and selected parameter.
+The actual trade can occur later. Use `oos_trades.decision_date` and
+`decision_fold_index` to trace a fill back to the originating target.
+
+The [settled training study](../src/alphaforge/research/settled_training.py)
+supplies daily paths to `score_training_paths`. A supplied set must cover
+every candidate with one row per training date, including `date`,
+`net_return` and `turnover`. A partial set fails before scoring. Each fold
+uses its own training dates and label cutoff. Callers remain responsible for
+building those paths with the correct information and execution assumptions.
 
 ## Read a walk-forward HTML report
 

@@ -18,6 +18,12 @@ The [four-year study](research/four-year.md) uses `next_close`. The
 
 [Timing rules](#timing-and-evaluation-conventions) · [Worked example](#daily-walk-forward-reconciliation) · [Cross-window fees](aapl.md) · [Exit settlement](research/settlement.md#settlement-on-a-permanent-exit)
 
+For the implementation, follow [one portfolio through the engine](architecture.md#where-each-calculation-lives).
+`run_daily_backtest(..., return_panel=True)` returns the daily totals and
+the rows used to compute them. Use `generate_target_weight_orders` and
+`build_position_ledger` with the same execution settings to inspect individual
+orders and holdings. All three functions are available from `alphaforge.backtest`.
+
 ## Timing and evaluation conventions
 
 - **Portfolio dates.** The daily engine counts `signal_delay` and the extra

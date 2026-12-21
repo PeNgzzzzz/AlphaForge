@@ -202,14 +202,14 @@ It needs no previous results directory and accepts no statistical overrides.
 - The [protocol](../../configs/studies/djia_momentum_inference.toml) fixes the
   two-sided tests, 5% threshold, seeds, block lengths and comparison family
   before resampling. The historical estimates were already known.
-- [Map the earlier comparisons](../../src/alphaforge/cli/momentum_hypotheses.py)
+- [Map the earlier comparisons](../../src/alphaforge/research/momentum_hypotheses.py)
   to 704 distinct tests of mean Rank IC and gross Q5−Q1. Keep the original
   four five-day estimates in the full family.
 - [Resample daily observations](../../src/alphaforge/analytics/resampling.py)
   99,999 times with circular blocks of 40 sessions. Use 20 and 60 sessions
   for sensitivity. The separate permutation test reassigns entire stock
   histories using one mapping of the 30 eligible slots per draw.
-- [Check the random streams and adjust p-values](../../src/alphaforge/cli/momentum_inference.py)
+- [Check the random streams and adjust p-values](../../src/alphaforge/research/momentum_inference.py)
   across all 704 tests for each method. The main assessment uses Holm
   with 40-session blocks. Benjamini–Hochberg (BH) is exploratory.
 

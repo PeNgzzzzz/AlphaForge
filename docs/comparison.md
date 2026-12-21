@@ -209,7 +209,7 @@ from pathlib import Path
 
 import numpy as np
 
-from alphaforge.cli.artifacts import load_run_index
+from alphaforge.experiments.artifacts import load_run_index
 from alphaforge.common.csv_io import read_csv_round_trip
 
 root = Path("artifacts/example_runtime_walk_forward")

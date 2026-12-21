@@ -97,7 +97,7 @@ Run from the repository root after the replay.
 import numpy as np
 import pandas as pd
 from scripts import study_cap_settlement as study
-from alphaforge.cli.pipeline import run_backtest_with_config
+from alphaforge.research.pipeline import run_backtest_with_config
 from alphaforge.common.config import parse_pipeline_config
 from alphaforge.common.csv_io import read_csv_round_trip
 
@@ -371,7 +371,7 @@ the resulting position, including any nonzero residual. Cancel the old
 symbol's pending plan and count later nonzero signals that can no longer
 fill. The conversion consumes no turnover. Any subsequent sale of
 delivered shares uses the usual execution limits and costs. The
-[training replay](../../src/alphaforge/cli/settled_training.py) adds outside
+[training replay](../../src/alphaforge/research/settled_training.py) adds outside
 successor quotes only after computing targets. Diagnostic marks stay
 in the label layer.
 

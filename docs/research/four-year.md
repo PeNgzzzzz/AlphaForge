@@ -199,7 +199,7 @@ Keep revisions in a separate study with a new identifier and lock.
 
 Each 40-session training window selects 5-, 10- or 20-day momentum by
 cumulative net return, breaking ties in that order. Test windows span six
-sessions. The [baseline runner](../../src/alphaforge/cli/walk_forward_baselines.py)
+sessions. The [baseline runner](../../src/alphaforge/research/walk_forward_baselines.py)
 also holds each lookback fixed for the entire test and targets equal
 weights across all eligible names. All five portfolios use `next_close`,
 weekly rebalancing, the same execution limits and separate inventories.

@@ -197,12 +197,12 @@ original study through its [reference](../../configs/studies/djia_gap_reference.
 It also pins the fixed and rolling rankings from the 207 weekly decisions.
 No prior results directory is required.
 
-1. [Recover all 167 winners](../../src/alphaforge/cli/breadth_targets.py) under
+1. [Recover all 167 winners](../../src/alphaforge/research/breadth_targets.py) under
    the original net-return objective, execution limits and costs.
-   [Check the ranks](../../src/alphaforge/cli/momentum_panel.py) against the weekly
+   [Check the ranks](../../src/alphaforge/research/momentum_panel.py) against the weekly
    records before building outcomes. Keep all three fixed lookbacks and
    the rolling winner. Each day uses the 30 eligible names at the decision close.
-2. [Measure returns](../../src/alphaforge/cli/momentum_diagnostics.py) over 1, 3,
+2. [Measure returns](../../src/alphaforge/research/momentum_diagnostics.py) over 1, 3,
    5, 10 and 20 sessions. For a score at close `t`, `delay=1` starts at
    `t+1` (`next_close`). The primary comparison uses five sessions and the
    fixed 20-day and rolling rules. `delay=0` measures the immediate response.

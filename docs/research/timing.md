@@ -167,7 +167,7 @@ and trading limits still apply. Ledger dates mark the end of each interval.
 Add `--selection-metric mean_ic` as a control. IC depends on signals and
 completed labels, so changing training fills should leave both rows identical.
 The script also accepts `sharpe_ratio`. To use another configuration, call
-[`run_fill_timing_study`](../../src/alphaforge/cli/walk_forward_timing.py) with the
+[`run_fill_timing_study`](../../src/alphaforge/research/walk_forward_timing.py) with the
 usual walk-forward settings. The study is a standalone sensitivity analysis.
 Reproduce it with the script. `verify-run` handles ordinary saved experiments.
 

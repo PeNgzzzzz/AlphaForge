@@ -361,7 +361,7 @@ during construction.
   remain available. Spreads in the CSV files are decimal returns.
 - Audit the [historical membership events](../../data/raw/sp500_memberships_2025.csv)
   in `coverage.csv`. Membership lags one session. The
-  [selection logic](../../src/alphaforge/cli/momentum_universe.py) keeps 500
+  [selection logic](../../src/alphaforge/research/momentum_universe.py) keeps 500
   securities by a fixed, price-independent priority for equal quintiles.
   `panels.csv` also reports all eligible names and the result without Dow
   stocks. [Acquisition terms](../../data/raw/sp500_exits_2025.csv) produce
@@ -371,7 +371,7 @@ during construction.
   distribution. Publication stops if masking its affected early scores
   changes any training target or if Lennar could have been held.
 - Compare `djia_decisions.csv`, `decisions.csv` and `candidates.csv` to
-  trace the rolling choices. The [paired comparisons](../../src/alphaforge/cli/momentum_comparison.py)
+  trace the rolling choices. The [paired comparisons](../../src/alphaforge/research/momentum_comparison.py)
   keep the Dow lookback path through the stock-pool changes, then refit on
   S&P stocks. `effects.csv` gives the five differences and their sum,
   each with a paired 40-session block interval. `panel_daily.csv` retains

@@ -29,9 +29,11 @@ Daily dates determine when input records, signals and trades take effect.
 The benchmark must match the evaluation calendar. Configurations use TOML,
 and [output bundles](cli-reference.md#results-and-artifacts) use local files.
 
-The [CLI entry point](../src/alphaforge/cli/main.py) calls focused workflow
-modules directly. [Legacy exports](../src/alphaforge/cli/workflows.py)
-preserve existing imports. Packages share [validation helpers](../src/alphaforge/common/validation.py)
+The [CLI entry point](../src/alphaforge/cli/main.py) and historical studies
+share the [Python research API](architecture.md#follow-a-run-in-python).
+Training, execution and attribution can run in memory without loading the
+CLI or the plotting backend. [Legacy exports](../src/alphaforge/cli/workflows.py)
+preserve existing public imports. Packages share [validation helpers](../src/alphaforge/common/validation.py)
 and a common [`AlphaForgeError`](../src/alphaforge/common/errors.py)
 that callers can catch as `ValueError`.
 
