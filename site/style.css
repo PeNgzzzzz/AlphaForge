@@ -63,6 +63,7 @@ h2 { font-size: 17px; font-weight: 600; letter-spacing: -.015em; }
 h3 { font-size: 14px; font-weight: 600; }
 p { color: var(--muted); }
 p a, footer a { color: var(--soft); }
+p a { text-decoration: underline; text-underline-offset: 3px; }
 footer { padding: 20px 0 28px; border-top: 1px solid var(--rule); color: var(--muted); gap: 24px; font-size: 13px; }
 footer span { margin-right: auto; }
 #loading { margin-top: 12px; }
@@ -106,7 +107,7 @@ footer span { margin-right: auto; }
 .button:hover:not(:disabled) { background: var(--raised); border-color: var(--muted); }
 .button.primary { color: #111; background: var(--ink); border-color: transparent; }
 .button.primary:hover { background: #dadbe0; color: #111; }
-.action, .line a { width: fit-content; color: var(--soft); }
+.action, .line a { width: fit-content; white-space: nowrap; color: var(--soft); }
 .action:hover, .line a:hover { color: white; }
 .panel { padding: var(--pad); border-radius: 6px; background: var(--panel); min-width: 0; }
 .line, .note, .panel p, .caption, dt { font-size: 13px; color: var(--muted); }
@@ -279,6 +280,9 @@ input[type=checkbox] { margin: 0; width: 16px; height: 16px; accent-color: var(-
   .context { grid-template-columns: 1fr; gap: var(--gap); }
 }
 @media (max-width: 540px) {
+  #windows { grid-template-columns: repeat(5, 1fr); margin-right: 2px; }
+  #windows button { font-size: 13px; }
+  #windows button:nth-child(6) { border-left: none; }
   .studies .tabs { gap: 0; }
   #intervals { --label: 0; --stats: 0; }
   .interval { font-size: 13px; grid-template-columns: 1fr auto; margin-top: 12px; }
