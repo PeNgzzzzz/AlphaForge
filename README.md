@@ -7,7 +7,7 @@ AlphaForge is a Python workbench for daily equity research. It carries one
 portfolio through successive walk-forward tests and records which decision,
 trade and fee contributed to each day's return.
 
-[Run the example](#quick-start) · [Architecture](docs/architecture.md) · [Benchmarks](docs/benchmarks.md) · [Research results](RESULTS.md) · [Documentation](docs/README.md)
+**[Open the interactive demo](https://pengzzzzz.github.io/AlphaForge/)** · [Run locally](#quick-start) · [Architecture](docs/architecture.md) · [Benchmarks](docs/benchmarks.md) · [Research results](RESULTS.md) · [Documentation](docs/README.md)
 
 ## One rebalance across two windows
 
@@ -26,7 +26,7 @@ through the March 4 close. Buying 15.8706 percentage points of portfolio
 weight at 3 basis points per unit of turnover costs `0.158706 × 3 ≈ 0.4761` bp.
 Including MSFT and XOM brings that day's trading cost to **0.9957 bp**.
 
-[Reconcile the three trades](docs/aapl.md#tracing-a-trade-across-folds) · [Inspect the regression test](tests/test_walk_forward_trade_demo.py) · [View the full chart](artifacts/showcase_walk_forward_spy.png)
+[Trace AAPL in the browser](https://pengzzzzz.github.io/AlphaForge/#trades) · [Reconcile the three trades](docs/aapl.md#tracing-a-trade-across-folds) · [Inspect the regression test](tests/test_walk_forward_trade_demo.py) · [View the full chart](artifacts/showcase_walk_forward_spy.png)
 
 ## Quick start
 
@@ -132,8 +132,8 @@ changed sign across 2018 and 2019. Both years had incomplete coverage.
 [Testing both data gaps together](docs/research/joint-gaps.md) left the
 evidence for a stable interaction inconclusive.
 
-Historical studies require separate price archives. See the
-[results and evidence](RESULTS.md) and [input requirements](docs/research/README.md).
+[Compare years and holdout intervals](https://pengzzzzz.github.io/AlphaForge/#research) in the browser.
+Recomputing the [historical results](RESULTS.md) requires [separate price archives](docs/research/README.md).
 
 ## Testing
 

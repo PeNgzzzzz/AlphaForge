@@ -9,6 +9,7 @@ offline after installation. Run commands from the repository root.
 
 | Question | Guide |
 | --- | --- |
+| Can I explore the saved results without installing Python? | [Open the demo](https://pengzzzzz.github.io/AlphaForge/) · [Check the data behind it](demo.md) |
 | Which window paid for the AAPL buy? | [Check the decision, return date and fees](aapl.md#tracing-a-trade-across-folds) |
 | What can the strategy know at each close? | [Timing, execution and portfolio drift](backtesting.md) |
 | Why did a parameter change produce no trades? | [Read the walk-forward report](walk-forward.md#check-parameter-stability) |

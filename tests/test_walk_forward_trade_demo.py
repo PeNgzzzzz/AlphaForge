@@ -7,6 +7,8 @@ import json
 from pathlib import Path
 import re
 from shutil import copytree
+import subprocess
+import sys
 from xml.etree import ElementTree
 
 import pytest
@@ -42,6 +44,22 @@ def test_demo_replays_all_eight_tables(demo: Path, tmp_path: Path) -> None:
     assert len(audit["tables"]) == 8
     assert all(table["status"] == "matched" for table in audit["tables"].values())
     assert audit["tables"]["oos_positions"]["saved_rows"] == 240
+
+
+def test_published_demo_matches_replayed_rows(demo: Path, tmp_path: Path) -> None:
+    root = Path(__file__).resolve().parents[1]
+    subprocess.run([
+        sys.executable, str(root / "scripts/export_demo.py"),
+        "--run-dir", str(demo), "--output-dir", str(tmp_path),
+    ], check=True)
+    # A public replay has no access to the historical archives.
+    assert [p.name for p in tmp_path.iterdir()] == ["walk.json"]
+    exported = json.loads((tmp_path / "walk.json").read_text(encoding="utf-8"))
+    published = json.loads((root / "site/walk.json").read_text(encoding="utf-8"))
+    assert exported.keys() == published.keys() == {"daily", "windows", "scores", "trades"}
+    for table, rows in published.items():
+        for actual, expected in zip(exported[table], rows, strict=True):
+            assert actual == pytest.approx(expected, rel=1e-9, abs=1e-12)
 
 
 def test_demo_costs_belong_to_the_return_fold(demo: Path) -> None:
