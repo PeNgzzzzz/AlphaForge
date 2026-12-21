@@ -32,7 +32,7 @@ limitations and checks that work with published tables alone.
 - [Architecture](architecture.md) maps a run to the Python modules and tests.
 - [Capabilities and limits](capabilities.md) covers data contracts, features,
   portfolio constraints, execution and reporting.
-- [Benchmarks](benchmarks.md) compare shared training histories with independent
-  replays, including the control case.
+- [Benchmarks](benchmarks.md) compare daily execution time and peak memory,
+  then measure how much faster a full walk-forward run becomes.
 - [Current tests](reproducibility.md#testing) run on Python 3.14.
   [Earlier CI and compatibility results](ci-history.md) record past matrix runs.

@@ -89,25 +89,23 @@ flowchart LR
 
 [Follow the code](docs/architecture.md) · [Read the timing rules](docs/backtesting.md) · [Replay a saved run](docs/reproducibility.md)
 
-## Training performance
+## Backtest performance
 
-In the four-stock example, all windows replay each candidate from the
-same cash start. A single history per candidate replaces those repeated
-calculations. Each window still scores only its own training dates.
-The shared history stops before the final six test sessions.
+The engine indexes each session once and updates positions and unfinished
+orders across symbols with NumPy. It still processes dates in order.
 
-| Four-stock example | Per-window replay | Shared history |
-| --- | ---: | ---: |
-| Training backtests | 30 | 3 |
-| Candidate sessions processed | 2,010 | 282 |
-| Median walk-forward time | 25.70 s | 8.49 s |
+| Timed workload | Before | After | Speedup |
+| --- | ---: | ---: | ---: |
+| Full walk-forward, four stocks + SPY | 5.952 s | 1.598 s | **3.72×** |
+| Daily backtest, 500 synthetic stocks × 252 dates | 2.706 s | 0.145 s | 18.72× |
+| Daily backtest, 1,500 synthetic stocks × 252 dates | 4.898 s | 0.312 s | 15.70× |
 
-The median speedup for the full walk-forward function was **3.03×**
-across five paired local trials on macOS arm64. All eight tables and the
-summary matched exactly. The daily control, which required separate
-warm-ups, showed **1.00×** speedup.
+These are medians from five paired trials on an Apple M1 Max. At 1,500
+stocks, median peak memory fell from 761 to 362 MiB. The daily and
+per-symbol tables matched exactly, as did all eight walk-forward tables
+and the summary. Both versions used the same training rules.
 
-[Reproduce the benchmark](docs/benchmarks.md#reproduce) · [See where sharing is safe](src/alphaforge/cli/walk_forward.py)
+[Reproduce the measurements](docs/benchmarks.md#reproduce-the-engine-comparison) · [How shared training reduced 30 replays to 3](docs/benchmarks.md#shared-training-history)
 
 ## Research findings
 
