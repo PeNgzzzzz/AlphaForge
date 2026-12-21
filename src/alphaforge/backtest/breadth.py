@@ -7,7 +7,8 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 
-from alphaforge.backtest.engine import BacktestError, _TURNOVER_LIMIT_TOLERANCE
+from alphaforge.backtest.constraints import TURNOVER_LIMIT_TOLERANCE as _TOL
+from alphaforge.backtest.validation import BacktestError
 from alphaforge.common.config import BacktestConfig
 
 # Reject any different execution contract. The general engine remains the
@@ -17,7 +18,6 @@ EXECUTION = BacktestConfig(
     commission_bps=1.0, slippage_bps=2.0, execution_horizon_periods=3,
     max_turnover=1.0, turnover_budget=2.0, turnover_budget_frequency="monthly",
 )
-_TOL = _TURNOVER_LIMIT_TOLERANCE
 
 
 @dataclass(frozen=True)

@@ -8,7 +8,7 @@ import numpy as np
 import pandas as pd
 
 from alphaforge.backtest.breadth import EXECUTION
-from alphaforge.backtest.engine import _build_rebalance_date_lookup, _fill_delay_periods
+from alphaforge.backtest.schedule import build_rebalance_date_lookup, fill_delay_periods
 from alphaforge.cli.errors import WorkflowError
 from alphaforge.cli.pipeline import ExperimentInputs, build_weights_from_config
 from alphaforge.cli.walk_forward import (
@@ -60,8 +60,8 @@ def prepare_breadth(
     returns = close.pct_change(fill_method=None).loc[calendar.date]
     # Use the full calendar for weekly phase. A ledger date at t+2 uses the
     # winner at t, including when that decision belongs to the previous fold.
-    scheduled = _build_rebalance_date_lookup(data.date, rebalance_frequency=EXECUTION.rebalance_frequency)
-    delay = EXECUTION.signal_delay + _fill_delay_periods(EXECUTION.fill_timing)
+    scheduled = build_rebalance_date_lookup(data.date, rebalance_frequency=EXECUTION.rebalance_frequency)
+    delay = EXECUTION.signal_delay + fill_delay_periods(EXECUTION.fill_timing)
     source = close.index.to_series().shift(delay)
     events = calendar.loc[calendar.date.map(scheduled), ["date"]].copy()
     events["decision_date"] = events.date.map(source)
