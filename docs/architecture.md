@@ -106,6 +106,10 @@ terminal rows appended after quotes. [Costs](../src/alphaforge/backtest/costs.py
 use realized trades and short exposure. The daily engine aggregates those
 rows. [Order diagnostics](../src/alphaforge/backtest/execution.py) and the
 position ledger use the same execution logic.
+The optional [reference ledger](reference-ledger.md) has a separate
+[order book](../src/alphaforge/audit/orders.py) and
+[cash journal](../src/alphaforge/audit/book.py). It reads the reported
+tables only at the comparison step.
 [Time and memory measurements](benchmarks.md#daily-execution) cover both
 single-session and three-session orders.
 
@@ -118,6 +122,8 @@ single-session and three-session orders.
 | Compare shared training against independent histories. | [Training replay](../tests/test_walk_forward_training.py) |
 | Block a slice of a staggered plan or deliver two exits to one buyer. | [Daily execution replay](../tests/test_daily_execution_replay.py) |
 | Alter both ledgers to agree on an incorrect opening position. | [Trade continuity](../tests/test_walk_forward_trade_demo.py) |
+| Swap two symbols in both ledgers while preserving daily returns. | [Independent fill reconciliation](../tests/test_walk_forward_ledger.py) |
+| Exchange some cash for shares without changing total merger consideration. | [Cash and inventory](../tests/test_reference_ledger.py) |
 | Deliver merger consideration with a partially executed plan. | [Exit settlement](../tests/test_exit_settlements.py) |
 | Change source code while preserving numerical outputs. | [Installed experiment replay](../tests/test_ci_experiment_replay.py) |
 

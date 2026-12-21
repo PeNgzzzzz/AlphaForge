@@ -62,6 +62,8 @@ alphaforge verify-run --run-dir artifacts/aapl_walk
    Five of the 63 trades come from decisions in an earlier window.
 2. Check for `Verification: verified`. The replay repeats selection and
    execution, then compares the summary and all eight result tables.
+3. [Check the March 4 cash flows](docs/reference-ledger.md) with an
+   independent ledger that rebuilds all 63 fills from quotes and targets.
 
 Across the 60 test sessions the strategy returned **−1.06%** after costs
 versus **+5.02%** for SPY. The first fill can occur at the same close
