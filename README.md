@@ -24,7 +24,8 @@ window began before the last part appeared in the ledger.
 **Window 4 pays the last fee.** The March 4 row covers the March 3 close
 through the March 4 close. Buying 15.8706 percentage points of portfolio
 weight at 3 basis points per unit of turnover costs `0.158706 × 3 ≈ 0.4761` bp.
-Including MSFT and XOM brings that day's trading cost to **0.9957 bp**.
+The MSFT sale funded both the AAPL and XOM purchases.
+[See all three fills and the **0.9957 bp** daily cost](https://pengzzzzz.github.io/AlphaForge/#ledger/2026-03-04).
 
 [Trace AAPL in the browser](https://pengzzzzz.github.io/AlphaForge/#trades) · [Reconcile the three trades](docs/aapl.md#tracing-a-trade-across-folds) · [Inspect the regression test](tests/test_walk_forward_trade_demo.py) · [View the full chart](artifacts/showcase_walk_forward_spy.png)
 

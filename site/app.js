@@ -1,11 +1,13 @@
 import { $ } from "./ui.js";
 import { backtest } from "./backtest.js";
 import { trades } from "./trades.js";
+import { ledger } from "./ledger.js";
 import { research } from "./research.js";
 
 const views = new Map([
   ["backtest", { file: "walk", render: backtest }],
   ["trades", { file: "walk", render: trades }],
+  ["ledger", { file: "ledger", render: ledger }],
   ["research", { file: "research", render: research }],
 ]);
 const snapshots = new Map();

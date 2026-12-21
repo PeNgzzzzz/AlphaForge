@@ -2,10 +2,11 @@ import { $, arrow, bp, change, crossed, day, docs, download, metric, save, sum, 
 
 const tradeId = row => `${row.symbol}-${row.date}`;
 
-function trace({ windows, daily, trades }, chosen) {
+function trace({ windows, daily, trades }, chosen, filterWindow) {
   const view = $("#trace");
   if (!chosen) {
-    view.innerHTML = `<p class="panel empty">No trades in this selection. <button id="clear">Show all trades</button></p>`;
+    view.innerHTML = `<p class="panel empty">No trades in this selection. <button id="clear">Show all trades</button>
+      ${filterWindow ? ` · <a href="#ledger/${filterWindow.test_start}">Open the first day of window ${filterWindow.fold_index}</a>` : ""}</p>`;
     return;
   }
   const plan = trades.filter(t => t.symbol === chosen.symbol && t.decision_date === chosen.decision_date);
@@ -37,7 +38,7 @@ function trace({ windows, daily, trades }, chosen) {
         ${metric(`Window ${fold.fold_index} · all trades`, bp(fold.test_transaction_cost) + " bp")}
       </dl>
       <p class="formula">${Math.abs(chosen.trade_weight).toFixed(6)} × (1 bp commission + 2 bp slippage) ≈ <b>${bp(chosen.trading_cost)} bp</b></p>
-      <p class="caption">Day and window totals include all symbols, regardless of filters.</p>
+      <p class="caption">Totals include all symbols. <a href="#ledger/${chosen.date}">Open the ${day(chosen.date)} daily ledger</a></p>
     </section>`;
 }
 
@@ -56,7 +57,7 @@ export function trades(main, data, selection) {
       <a href="${docs}/aapl.md#tracing-a-trade-across-folds" class="button">Accounting guide ↗</a>
     </div>
     <div class="pair" id="trace" aria-live="polite"></div>
-    <section class="panel" id="ledger">
+    <section class="panel" id="trade-log">
       <div class="line"><h2>Trade ledger</h2><button id="export" class="button">${save} Filtered CSV</button></div>
       <div class="filters">
         <select aria-label="Symbol" id="symbol"><option value="">All symbols</option>
@@ -87,7 +88,7 @@ export function trades(main, data, selection) {
     const offset = page * pageSize;
     const rows = filtered.slice(offset, offset + pageSize);
     const active = selected ?? rows[0];
-    trace(data, active);
+    trace(data, active, windows.find(w => w.fold_index === Number(windowFilter.value)));
     $("#entries").hidden = !rows.length;
     $("#export").disabled = !rows.length;
     if (!rows.length) $("#clear").onclick = () => {

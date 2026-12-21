@@ -18,8 +18,8 @@ def snapshot(name: str) -> dict:
 def test_website_contains_only_the_public_bundle() -> None:
     assets = {
         ".nojekyll", "index.html", "mark.svg", "style.css", "public-sans.woff2", "OFL.txt",
-        "app.js", "backtest.js", "chart.js", "trades.js", "research.js", "ui.js",
-        "walk.json", "research.json",
+        "app.js", "backtest.js", "chart.js", "trades.js", "ledger.js", "research.js", "ui.js",
+        "walk.json", "ledger.json", "research.json",
     }
     assert {p.name for p in SITE.iterdir() if p.name != ".DS_Store"} == assets
     for name in assets:
@@ -76,6 +76,82 @@ def test_window_details_use_training_scores_and_unfiltered_costs() -> None:
                 assert trade["fold_index"] == index
                 assert trade["decision_date"] < day["date"]
                 assert trade["trading_cost"] == pytest.approx(abs(trade["trade_weight"]) * .0003)
+
+
+def test_reference_cash_and_net_nav_follow_separate_paths() -> None:
+    walk, ledger = snapshot("walk.json"), snapshot("ledger.json")
+    previous = walk["windows"][0]["train_end"]
+    cash = gross = net = 1.0
+    idle = 0
+    for day, saved in zip(ledger["daily"], walk["daily"], strict=True):
+        assert day["price_date"] == previous < day["date"] == saved["date"]
+        assert day["fold_index"] == saved["fold_index"]
+        assert (day["opening_cash"], day["opening_nav"]) == (cash, gross)
+        trades = [t for t in walk["trades"] if t["date"] == day["date"]]
+        weights = [t["trade_weight"] for t in trades]
+        sales = gross * sum(-w for w in weights if w < 0)
+        buys = gross * sum(w for w in weights if w > 0)
+        assert day["sales"] == pytest.approx(sales, abs=1e-12)
+        assert day["purchases"] == pytest.approx(buys, abs=1e-12)
+        assert day["settlement_cash"] == day["market_impact_cost"] == day["borrow_cost"] == 0
+        assert day["closing_cash"] == pytest.approx(cash + sales - buys, abs=1e-12)
+        assert day["turnover"] == pytest.approx((sales + buys) / gross, abs=1e-12)
+        for fee in ("commission_cost", "slippage_cost"):
+            assert day[fee] == pytest.approx(sum(t[fee] for t in trades), abs=1e-12)
+        cost = day["commission_cost"] + day["slippage_cost"]
+        assert day["transaction_cost"] == pytest.approx(cost, abs=1e-12)
+        assert day["net_return"] == pytest.approx(day["gross_return"] - cost, abs=1e-12)
+        assert day["gross_nav"] == pytest.approx(gross * (1 + day["gross_return"]), abs=1e-12)
+        assert day["gross_nav"] == day["closing_cash"] + day["closing_inventory"]
+        assert day["net_nav"] == pytest.approx(net * (1 + day["net_return"]), abs=1e-12)
+        assert day["net_nav"] == pytest.approx(saved["net_nav"], abs=1e-12)
+        if not trades:
+            idle += 1
+            assert day["closing_cash"] == cash
+            assert day["turnover"] == day["transaction_cost"] == 0
+        previous = day["date"]
+        cash, gross, net = day["closing_cash"], day["gross_nav"], day["net_nav"]
+    assert idle == 35
+
+
+def test_reference_positions_link_only_actual_fills_and_carry_marked_weights() -> None:
+    walk, ledger = snapshot("walk.json"), snapshot("ledger.json")
+    trades = {(t["date"], t["symbol"]): t for t in walk["trades"]}
+    weights = dict.fromkeys(("AAPL", "MSFT", "NVDA", "XOM"), 0.0)
+    assert len(ledger["positions"]) == 240
+    for day in ledger["daily"]:
+        rows = [p for p in ledger["positions"] if p["date"] == day["date"]]
+        assert [p["symbol"] for p in rows] == list(weights)
+        for row in rows:
+            key = row["date"], row["symbol"]
+            start, fill = row["starting_weight"], row["trade_weight"]
+            assert start == pytest.approx(weights[row["symbol"]], abs=1e-12)
+            assert row["ending_weight"] == pytest.approx(start + fill, abs=1e-12)
+            weights[row["symbol"]] = row["post_return_weight"]
+            if fill:
+                trade = trades.pop(key)
+                assert row["decision_date"] == trade["decision_date"] <= day["price_date"]
+                assert fill == trade["trade_weight"]
+                assert row["transaction_cost_contribution"] == trade["trading_cost"]
+            else:
+                assert "decision_date" not in row and row["transaction_cost_contribution"] == 0
+        inventory = sum(weights.values()) * day["gross_nav"]
+        assert day["closing_inventory"] == pytest.approx(inventory, abs=1e-12)
+    assert not trades
+
+
+def test_march_fourth_uses_the_prior_close_and_all_three_fills() -> None:
+    ledger = snapshot("ledger.json")
+    day = next(d for d in ledger["daily"] if d["date"] == "2026-03-04")
+    fills = [p for p in ledger["positions"] if p["date"] == day["date"] and p["trade_weight"]]
+    assert {p["decision_date"] for p in fills} == {"2026-02-27"}
+    assert day["price_date"] == "2026-03-03" and day["fold_index"] == 4
+    assert {p["symbol"]: p["trade_weight"] > 0 for p in fills} == {
+        "AAPL": True, "MSFT": False, "XOM": True,
+    }
+    assert round(day["sales"], 8) == round(day["purchases"], 8) == 0.16196852
+    assert round(day["closing_cash"], 8) == 0
+    assert round(day["transaction_cost"] * 10000, 4) == 0.9957
 
 
 def test_historical_portfolios_match_the_published_calendar_and_baselines() -> None:

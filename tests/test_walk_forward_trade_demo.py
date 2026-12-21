@@ -14,6 +14,7 @@ from xml.etree import ElementTree
 import pytest
 
 from alphaforge.analytics import AnalyticsError
+from alphaforge.audit import LedgerError
 from alphaforge.cli.errors import WorkflowError
 from alphaforge.cli.main import main
 from alphaforge.cli.walk_forward import (
@@ -22,7 +23,7 @@ from alphaforge.cli.walk_forward import (
 )
 from alphaforge.cli.walk_forward_report import build_walk_forward_report, load_walk_forward_report
 from alphaforge.common import load_pipeline_config
-from alphaforge.common.csv_io import read_csv_round_trip
+from alphaforge.common.csv_io import read_csv_cells, read_csv_round_trip
 
 
 @pytest.fixture(scope="module")
@@ -53,10 +54,18 @@ def test_published_demo_matches_replayed_rows(demo: Path, tmp_path: Path) -> Non
         "--run-dir", str(demo), "--output-dir", str(tmp_path),
     ], check=True)
     # A public replay has no access to the historical archives.
-    assert [p.name for p in tmp_path.iterdir()] == ["walk.json"]
-    exported = json.loads((tmp_path / "walk.json").read_text(encoding="utf-8"))
-    published = json.loads((root / "site/walk.json").read_text(encoding="utf-8"))
-    assert exported.keys() == published.keys() == {"daily", "windows", "scores", "trades"}
+    assert {p.name for p in tmp_path.iterdir()} == {"walk.json", "ledger.json"}
+    for name, tables, tolerance in (
+        ("walk.json", {"daily", "windows", "scores", "trades"}, 1e-9),
+        ("ledger.json", {"daily", "positions"}, 1e-12),
+    ):
+        exported = json.loads((tmp_path / name).read_text(encoding="utf-8"))
+        published = json.loads((root / "site" / name).read_text(encoding="utf-8"))
+        assert exported.keys() == published.keys() == tables
+        _compare_snapshot(exported, published, tolerance)
+
+
+def _compare_snapshot(exported: dict, published: dict, tolerance: float) -> None:
     discrete = {"fold_index", "decision_fold_index", "parameter_value", "selected_parameter_value"}
     for table, rows in published.items():
         for index, (actual, expected) in enumerate(zip(exported[table], rows, strict=True)):
@@ -66,7 +75,46 @@ def test_published_demo_matches_replayed_rows(demo: Path, tmp_path: Path) -> Non
                 if isinstance(value, str) or key in discrete:
                     assert actual[key] == value, context
                 else:
-                    assert actual[key] == pytest.approx(value, rel=1e-9, abs=1e-12), context
+                    assert actual[key] == pytest.approx(value, rel=tolerance, abs=1e-12), context
+
+
+def test_export_aligns_unordered_accounts_by_session_and_symbol(
+    demo: Path, tmp_path: Path, monkeypatch,
+) -> None:
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "scripts"))
+    import export_demo
+
+    saved = copytree(demo, tmp_path / "saved")
+    for name in ("oos_daily.csv", "oos_positions.csv", "oos_trades.csv"):
+        path = saved / name
+        read_csv_cells(path).iloc[::-1].to_csv(path, index=False)
+    assert export_demo.walk_forward(saved) == export_demo.walk_forward(demo)
+
+
+@pytest.mark.parametrize("table, field, value", [
+    ("daily", "commission_cost", "0"),
+    ("positions", "post_return_weight", "0.5"),
+    ("trades", "decision_date", "2026-03-03"),
+])
+def test_export_audits_the_whole_run_before_writing(
+    demo: Path, tmp_path: Path, monkeypatch, table: str, field: str, value: str,
+) -> None:
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "scripts"))
+    import export_demo
+
+    saved = copytree(demo, tmp_path / "saved")
+    path = saved / f"oos_{table}.csv"
+    rows = read_csv_cells(path)
+    match = rows.date == "2026-03-04"
+    if table != "daily":
+        match &= rows.symbol == "AAPL"
+    rows.loc[match, field] = value
+    rows.to_csv(path, index=False)
+    output = tmp_path / "public"
+    monkeypatch.setattr(sys, "argv", ["export_demo", "--run-dir", str(saved), "--output-dir", str(output)])
+    with pytest.raises(LedgerError, match=f"2026-03-04.*{field}"):
+        export_demo.main()
+    assert not output.exists()
 
 
 def test_demo_costs_belong_to_the_return_fold(demo: Path) -> None:

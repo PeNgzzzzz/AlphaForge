@@ -5,7 +5,8 @@
 On March 4 the example portfolio bought AAPL and XOM, sold MSFT and
 finished with zero cash. How could it fund both purchases? The reference
 ledger rebuilds the trades from the closing prices and targets, then checks
-the proceeds against the purchases.
+the proceeds against the purchases. [Open March 4 in the browser](https://pengzzzzz.github.io/AlphaForge/#ledger/2026-03-04)
+to follow each fill back to its decision or [read the daily columns](demo.md#read-a-day).
 
 ## Audit a saved walk-forward run
 
@@ -31,7 +32,9 @@ against the preceding gross NAV. Multiplying total turnover by 3 bp gives
 the day's cost. The [AAPL installment](aapl.md#tracing-a-trade-across-folds)
 alone cost 0.4761 bp. Its decision came from fold 3 and its fill appears in
 fold 4. The first line counts every symbol-date row, including flat positions.
-The closing NAVs on the second line refer to the end of the run.
+The closing NAVs on the second line refer to the end of the run on
+May 1. The browser shows the selected day's close. On March 4, gross
+NAV was 0.96717802 and net NAV was 0.96631619.
 
 The [script](../scripts/verify_ledger.py) checks the entire path even when
 `--date` requests one session. It reads the local configuration, the grid
