@@ -41,7 +41,7 @@ def test_each_full_history_candidate_runs_once_to_the_last_training_close(
         assert calls == [dates] * 3
 
 
-@pytest.mark.parametrize("timing, warmup", [("close", 2), ("next_close", 3)])
+@pytest.mark.parametrize("timing, warmup", [("close", 2), ("next_close", 3), (" close ", 2)])
 def test_bounded_history_keeps_each_original_warmup(
     monkeypatch: pytest.MonkeyPatch, timing: str, warmup: int,
 ) -> None:
@@ -53,6 +53,15 @@ def test_bounded_history_keeps_each_original_warmup(
     )
     dates = pd.bdate_range("2024-01-02", periods=10).tolist()
     assert calls == [dates[max(0, start - warmup):start + 4] for start in (0, 2, 4)]
+
+
+def test_programmatic_timing_validation_stays_with_the_daily_engine() -> None:
+    config = load_pipeline_config("configs/momentum_example.toml")
+    config = replace(config, backtest=replace(config.backtest, fill_timing="unsupported"))
+    with pytest.raises(BacktestError, match="fill_timing must be one of"):
+        wf.run_walk_forward_parameter_selection(
+            config, parameter_name="lookback", values=[2], train_periods=4, test_periods=2,
+        )
 
 
 def test_missing_held_quote_in_a_later_window_still_stops_training(tmp_path: Path) -> None:

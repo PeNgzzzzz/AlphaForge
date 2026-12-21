@@ -89,6 +89,11 @@ The [Python example](architecture.md#follow-a-run-in-python) shows how
 `evaluate_selected_path` fit together. A training selection keeps its
 original dates, candidates and training evidence. The test path gets a
 fresh portfolio and a copy of the fold summaries for each evaluation.
+Use the exact strings `"close"` and `"next_close"` when building a config
+in Python. TOML parsing strips surrounding whitespace. With a hand-built
+config, the bounded training warm-up checks the literal value before the
+execution engine validates it. Padding `"next_close"` can shorten the
+warm-up by one session.
 
 For studies that only need the ranking dates, `build_decision_calendar`
 maps each test session to the preceding close and selected parameter.

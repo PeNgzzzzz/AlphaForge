@@ -8,7 +8,6 @@ from typing import Any
 import pandas as pd
 
 from alphaforge.analytics import compute_ic_series, summarize_backtest, summarize_ic, summarize_signal_coverage
-from alphaforge.backtest.schedule import fill_delay_periods
 from alphaforge.common import AlphaForgeConfig, AlphaForgeError, WorkflowError
 from alphaforge.common.config import BacktestConfig
 from alphaforge.common.validation import normalize_choice_string
@@ -158,7 +157,10 @@ def _training_history_periods(backtest_config: BacktestConfig) -> int | None:
         or backtest_config.turnover_budget is not None
     ):
         return None
-    return backtest_config.signal_delay + fill_delay_periods(backtest_config.fill_timing) + 1
+    # Preserve the original training prefix. The engine validates execution
+    # settings when it receives that slice, including programmatic configs.
+    fill_delay_periods = 1 if backtest_config.fill_timing == "next_close" else 0
+    return backtest_config.signal_delay + fill_delay_periods + 1
 
 
 def _shared_training_paths(
