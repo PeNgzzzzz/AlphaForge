@@ -132,20 +132,24 @@ def add_settlement_rows(
 
 def deliver(
     panel: pd.DataFrame, events: list[Delivery], gross_growth: float,
-    targets: dict[str, float], remaining: dict[str, int],
+    *, executed: np.ndarray, closing: np.ndarray, codes: np.ndarray,
+    targets: np.ndarray, remaining: np.ndarray,
 ) -> None:
     """Convert after the interval return. Only the next interval can spend the proceeds."""
     for event in events:
         row = event.row
-        weight = panel.at[row, "executed_weight"]
-        panel.at[row, "post_return_weight"] = 0.0
+        code = codes[row]
+        weight = executed[row]
+        closing[row] = 0.0
         panel.at[row, "cash_received_weight"] = weight * (event.cash_factor / gross_growth)
         if event.successor_row is not None:
             # Its previous inventory has already earned today's return.
             received = weight * (event.stock_factor / gross_growth)
             panel.at[row, "stock_delivered_weight"] = received
             panel.at[event.successor_row, "stock_received_weight"] += received
-            panel.at[event.successor_row, "post_return_weight"] += received
-        if event.symbol in targets:
-            panel.at[row, "cancelled_plan_target"] = targets.pop(event.symbol)
-            panel.at[row, "cancelled_plan_periods"] = remaining.pop(event.symbol)
+            closing[event.successor_row] += received
+        if remaining[code] > 0:
+            panel.at[row, "cancelled_plan_target"] = targets[code]
+            panel.at[row, "cancelled_plan_periods"] = remaining[code]
+            targets[code] = 0.0
+            remaining[code] = 0
